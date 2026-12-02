@@ -1136,6 +1136,7 @@ function showPage(pageId) {
       if (opts.barsPerSys) {   // 固定小節數時：最後一行小節較少，寬度照比例，不硬拉滿
         const nFull = ms.filter(i => (meas[i][1] - meas[i][0]) >= q.beats - 1e-9 || i === meas.length - 1).length;
         stretch = Math.max(0.6, ((lineW - 30) * Math.min(1, nFull / opts.barsPerSys) - hw) / totalBase);
+        if (mode === 'paper' && nFull >= 2) stretch = (lineW - 30 - hw) / totalBase;   // v112.13（作者）：考卷上 2 小節以上的行一律拉滿，只有 1 小節（弱起不算）不拉滿
       }
       const H = mode === 'paper' ? 340 : 327, Y0 = 20;   // 考卷：底線在三層數字下方，下面多留一點
       const div = document.createElement('div'); div.className = 'ch-sys';

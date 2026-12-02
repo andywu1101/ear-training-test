@@ -178,6 +178,7 @@
   /* v111 聖詠和聲：譜例（SVG）一題約 0.4 MB，不存進 localStorage（整個網域共用 5 MB），只存題目資料；
      重新開啟、載入「我的考卷」後，用到時再請練習頁重畫一次（記在 it.chSvg，只放記憶體） */
   var chPending = null;
+  function barsOf(it) { return it.data.barsCount || (it.layout === 'grand' ? it.data.bars : 0); }   // v112.13：四部和聲的小節數在 data.bars
   /* v112.12：聖詠和聲換行位置交給練習頁；沒自訂、沒選每行小節數＝null（練習頁照原本每行 3 小節） */
   function chPaperBreaks(it) { return (it.breaks || it.perLine) ? Engrave.chBreaks(it) : null; }
   function chSameBars(a, b) { var qa = a.data && a.data.q, qb = b.data && b.data.q; return !!(qa && qb && qa.bars === qb.bars && !!qa.pickup === !!qb.pickup); }
@@ -233,7 +234,7 @@
         c.id = old.id; c.pageBreak = old.pageBreak;
         if (old.autoTitle != null && old.title !== old.autoTitle) c.title = old.title;
         c.section = old.section;
-        c.breaks = (old.breaks && (c.layout === 'chorale' ? chSameBars(old, c) : old.data.barsCount === c.data.barsCount)) ? old.breaks : null;
+        c.breaks = (old.breaks && (c.layout === 'chorale' ? chSameBars(old, c) : barsOf(old) === barsOf(c))) ? old.breaks : null;
         c.perLine = old.perLine || null;
         if (c.layout === 'chorale' && (c.breaks || c.perLine)) c.chSvg = null;   // v112.12：換行位置不是預設，要照新的換行重畫
         c.score = old.score != null ? old.score : null;
@@ -365,6 +366,15 @@
           pl.value = it.breaks ? 'custom' : (it.perLine ? String(it.perLine) : 'auto');
           pl.onchange = function () { it.breaks = null; it.perLine = pl.value === 'auto' ? null : parseInt(pl.value, 10); save(); renderPreview(); };
           extra.push(grp('每行小節數', pl, null, 'r2'));
+        }
+        /* v112.13：四部和聲每行小節數：自動（10 小節以內一行、12 小節 6＋6）／4、5、6、8、10；點過小節線就是「自訂」 */
+        if (it.layout === 'grand') {
+          var gpl = document.createElement('select'); gpl.className = 'it-sel'; gpl.title = '每行小節數';
+          gpl.innerHTML = '<option value="auto">自動</option>' + [4, 5, 6, 8, 10].map(function (v) { return '<option value="' + v + '">' + v + '</option>'; }).join('') +
+                          '<option value="custom" disabled>自訂</option>';
+          gpl.value = it.breaks ? 'custom' : (it.perLine ? String(it.perLine) : 'auto');
+          gpl.onchange = function () { it.breaks = null; it.perLine = gpl.value === 'auto' ? null : parseInt(gpl.value, 10); save(); renderPreview(); };
+          extra.push(grp('每行小節數', gpl, null, 'r2'));
         }
         /* v112.12：聖詠和聲每行小節數：自動（3）／2～4；點過小節線就是「自訂」 */
         if (it.layout === 'chorale') {
@@ -747,12 +757,17 @@
       save(); renderPreview();
       return;
     }
-    var n = it.data.barsCount;
+    var n = barsOf(it) || (it.measures ? it.measures.length : 0);
     var br = (it.breaks || it.shownBreaks || Engrave.defaultBreaks(n, 4)).slice();
     var i = br.indexOf(bar);
     if (i >= 0) br.splice(i, 1); else br.push(bar);
-    it.breaks = br.sort(function (a, b) { return a - b; });
-    save(); renderPreview();
+    br.sort(function (a, b) { return a - b; });
+    if (it.layout === 'grand') {   // v112.13：四部和聲每行最多 10 小節（同預設）
+      var gp = [0].concat(br, [n]);
+      for (var gi = 0; gi + 1 < gp.length; gi++) if (gp[gi + 1] - gp[gi] > 10) { flash('四部和聲每行最多 10 小節'); return; }
+    }
+    it.breaks = br;
+    save(); renderList(); renderPreview();   // v112.13：右邊列表的「每行小節數」要跟著變成「自訂」
   }
 
   var view = 'edit';
