@@ -658,11 +658,18 @@
 
   /* ---------- 聖詠和聲（v111）：譜由練習頁畫好（item.paper.blank／key，每行一張 SVG），這裡縮放到 A4 內容寬 ----------
      作答卷：低音挖空、級數列畫底線；解答卷：同一個版面，補上低音、級數寫在底線上。每行三小節由練習頁排好。 */
-  function renderChorale(item, mode, d) {
+  /* v112.12：聖詠和聲的換行位置（第幾個完整小節開始新的一行）。自訂（點小節線）＞每行小節數＞預設每行 3 小節 */
+  function chBreaks(item) {
+    if (item.breaks) return item.breaks.slice();
+    var q = item.data && item.data.q, n = q ? q.bars : 0, p = item.perLine || 3, out = [];
+    for (var k = p; k < n; k += p) out.push(k);
+    return out;
+  }
+  function renderChorale(item, mode, d, opt) {
     var cw = contentPx(d);
     if (!item.chSvg) {   // 譜還沒畫好（剛開啟考卷）：先放同樣高度的空白，maker.js 請練習頁畫好後會重排
       if (global.__makerNeedChorale) global.__makerNeedChorale();
-      var q = item.data && item.data.q, n = q ? Math.ceil(q.bars / 3) : 1, out = [];
+      var q = item.data && item.data.q, n = q ? chBreaks(item).length + 1 : 1, out = [];
       for (var i = 0; i < n; i++) { var ph = document.createElement('div'); ph.className = 'sys'; ph.style.height = (327 * cw / 1133) + 'px'; out.push(ph); }
       return out;
     }
@@ -674,6 +681,20 @@
       svg.setAttribute('width', cw.toFixed(2)); svg.setAttribute('height', (s.h * sc).toFixed(2));
       svg.style.width = cw.toFixed(2) + 'px'; svg.style.height = (s.h * sc).toFixed(2) + 'px'; svg.style.display = 'block';
       sys.style.height = (s.h * sc) + 'px';
+      /* v112.12：換行用的點擊區（只在螢幕預覽；整首最後一條小節線不放） */
+      if (opt && opt.interactive && s.bars) {
+        s.bars.forEach(function (b, bi) {
+          if (b.n >= s.nFull || b.n <= 0 || (bi > 0 && s.bars[bi - 1].n === b.n)) return;   // 弱起小節後面不放（弱起跟著第一行）
+          var atBreak = bi === s.bars.length - 1;
+          var hit = document.createElement('div');
+          hit.className = 'barhit' + (atBreak ? ' at-break' : '');
+          hit.title = atBreak ? '點一下：併回上一行' : '點一下：從這裡換行';
+          hit.style.left = (b.x * sc - 6) + 'px'; hit.style.top = (s.top * sc - 6) + 'px';
+          hit.style.height = ((s.bot - s.top) * sc + 12) + 'px';
+          hit.onclick = function () { opt.onBreak(b.n); };
+          sys.appendChild(hit);
+        });
+      }
       return sys;
     });
   }
@@ -686,7 +707,7 @@
     t.textContent = numState.item + '. ' + item.title + (global.__makerScoreText ? global.__makerScoreText(item.score) : '');
     box.appendChild(t);
     if (!item.measures && item.layout !== 'chorale') item.measures = parse(item.xml);
-    var systems = (item.layout === 'chorale') ? renderChorale(item, mode, d)
+    var systems = (item.layout === 'chorale') ? renderChorale(item, mode, d, opt)
                 : (item.layout === 'stack') ? [renderStackRow([item], [''], mode, d)]   // 出題預覽卡：單題
                 : (item.layout === 'cells') ? renderCells(item, mode, d, numState)
                 : (item.layout === 'grand') ? renderGrand(item, mode, d) : renderLines(item, mode, d, opt);
@@ -695,5 +716,5 @@
   }
 
   global.Engrave = { renderStackRow: renderStackRow, STACK_PER_ROW: STACK_PER_ROW, debugNotes: null, setNeedK: function (v) { NEED_K = v; }, parse: parse, renderItem: renderItem, DENSITY: DENSITY, contentPx: contentPx, MM: MM,
-                     defaultBreaks: defaultBreaks, CELLS_PER_ROW: CELLS_PER_ROW };
+                     defaultBreaks: defaultBreaks, CELLS_PER_ROW: CELLS_PER_ROW, chBreaks: chBreaks };
 })(window);

@@ -1096,11 +1096,13 @@ function showPage(pageId) {
     // 排成一行一行
     const systems = []; let cur = [], used = 0;
     if (opts.barsPerSys) {   // 導出：固定每行幾小節（弱起小節跟著第一行）
-      let full = 0;
+      // v112.12：opts.sysBreaks＝自訂換行（第幾個完整小節開始新的一行，從 0 數；弱起小節跟著第一行）
+      let full = 0, fullTotal = 0;
+      const brk = opts.sysBreaks ? new Set(opts.sysBreaks) : null;
       meas.forEach(([a, b], i) => {
         const isFull = (b - a) >= q.beats - 1e-9 || i === meas.length - 1;
-        if (isFull && full === opts.barsPerSys) { systems.push(cur); cur = []; full = 0; }
-        cur.push(i); if (isFull) full++;
+        if (isFull && cur.length && (brk ? brk.has(fullTotal) : full === opts.barsPerSys)) { systems.push(cur); cur = []; full = 0; }
+        cur.push(i); if (isFull) { full++; fullTotal++; }
       });
       if (cur.length) systems.push(cur);
     } else {
@@ -1123,6 +1125,8 @@ function showPage(pageId) {
     const notePos = new Map();   // 事件 → {sys, x}
     const tiePairs = [];
     const sysEls = [];
+    const sysBars = [];   // v112.12：每一行的小節線位置（考卷點小節線換行用）：{ n：到這一小節為止的完整小節數, x }
+    let fullSoFar = 0;
 
     systems.forEach((ms, si) => {
       const first = si === 0;
@@ -1258,6 +1262,8 @@ function showPage(pageId) {
         for (let it = 0; gNow < MIN_GAP && it < 6; it++) { dw += (MIN_GAP - gNow) + 1; fmt.format(voices.map(o => o.voice), fw - dw); gNow = gapNow(); }
         voices.forEach(o => o.voice.draw(ctx, o.stave));
         beams.forEach(bm => bm.setContext(ctx).draw());
+        if ((b - a) >= q.beats - 1e-9 || mi === meas.length - 1) fullSoFar++;
+        (sysBars[si] = sysBars[si] || { bars: [], top: sT.getYForLine(0) * SC, bot: sB.getYForLine(4) * SC }).bars.push({ n: fullSoFar, x: (x + mw) * SC });
         x += mw;
       });
       div._ctx = ctx;
@@ -1478,7 +1484,7 @@ function showPage(pageId) {
       });
       if (more) return renderScore(host, q, Object.assign({}, opts, { _padR: pad, _fit: (opts._fit || 0) + 1 }));
     }
-    return { sysOfSlot, sysEls, labOf };
+    return { sysOfSlot, sysEls, labOf, sysBars, nFull: fullSoFar };
   }
 
   /* ---------- 播放 ---------- */
@@ -2077,15 +2083,15 @@ function showPage(pageId) {
     }, () => { m.busy = false; btn.textContent = old; });
   }
   // 一份考卷用的譜：每行一張 SVG（音符、括號、調名、級數都畫在 SVG 裡，列印與 PDF 都不會跑位）
-  function paperSystems(q, which, hw) {
+  function paperSystems(q, which, hw, breaks) {
     const holder = document.createElement('div');
     holder.style.cssText = 'position:absolute; left:-9999px; top:0; width:' + (PAPER_W + 4) + 'px; background:#fff;';
     document.body.appendChild(holder);
     const r1 = v => Math.round(v * 10) / 10;
     const attr = t => String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     try {
-      const r = renderScore(holder, JSON.parse(JSON.stringify(q)), { mode: 'paper', paper: which, barsPerSys: 3, numFs: 20, hw: hw || false });
-      return r.sysEls.map(div => {
+      const r = renderScore(holder, JSON.parse(JSON.stringify(q)), { mode: 'paper', paper: which, barsPerSys: 3, numFs: 20, hw: hw || false, sysBreaks: breaks || null });
+      return r.sysEls.map((div, si) => {
         const svg = div.querySelector('svg'), sr = svg.getBoundingClientRect();
         const W = r1(sr.width), H = r1(sr.height);
         let extra = '';
@@ -2112,7 +2118,7 @@ function showPage(pageId) {
         svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
         let s = svg.outerHTML.replace('</svg>', extra + '</svg>');
         s = s.replace(/#999999/gi, '#222222').replace(/(\d\.\d)\d+/g, '$1');   // 列印用深色譜線；座標只留一位小數（存在考卷裡比較小）
-        return { w: W, h: H, svg: s };
+        return { w: W, h: H, svg: s, bars: (r.sysBars[si] || {}).bars || [], top: (r.sysBars[si] || {}).top, bot: (r.sysBars[si] || {}).bot, nFull: r.nFull };
       });
     } finally { holder.remove(); }
   }
@@ -2120,7 +2126,7 @@ function showPage(pageId) {
     type: 'chorale',
     regen: function (snap) { return genAsync(cfgFrom(snap)).then(q => makerData(q || genSync(cfgFrom(snap)), snap)); },
     musicxml: function () { return ''; },   // 聖詠和聲的考卷用 paper() 畫好的譜，不經過 MusicXML
-    paper: function (data) { return { blank: paperSystems(data.q, 'blank', data.hw), key: paperSystems(data.q, 'key', data.hw) }; },
+    paper: function (data, breaks) { return { blank: paperSystems(data.q, 'blank', data.hw, breaks), key: paperSystems(data.q, 'key', data.hw, breaks) }; },   // v112.12：breaks＝考卷自訂換行
     answers: function (data) { return { key: data.q.key.name.replace(' ', '') + '：' }; },
     events: function (data) {   // 用那一題自己記的音色（沒有記的舊題目＝鋼琴）
       timbreOverride = data && data.timbre === 'organ' ? 'organ' : 'piano';
