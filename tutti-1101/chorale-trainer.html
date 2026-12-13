@@ -297,7 +297,8 @@
     max-height: 46dvh; max-height: min(max(calc(var(--app-vh, 1vh) * 46), 260px), calc(var(--app-vh, 1vh) * 62)); }
   .ch-staff-area .ch-score-box { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; overscroll-behavior-y: contain; padding: 6px 4px 6px; margin-bottom: 0; scrollbar-gutter: stable; }   /* 先預留捲軸位置，電腦上右邊小節線才不會被捲軸擠掉 */
   .ch-keyboard-area { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 8px; }
-  .ch-play-sticky { position: sticky; top: 0; z-index: 20; background: var(--panel); padding: 6px 0 8px 0; margin-bottom: 4px; flex-wrap: nowrap; gap: 6px; }
+  .ch-play-sticky { position: static; background: var(--panel);   /* v112.14（作者）：播放列不再黏住，跟著按鍵一起捲動 */
+    padding: 6px 0 8px 0; margin-bottom: 4px; flex-wrap: nowrap; gap: 6px; }
   /* 播放、標準音按鈕：與「編輯低音／級數」分頁按鈕同大小（比照四部和聲） */
   .ch-play-sticky .play-btn, .ch-play-sticky .action-btn { font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 10px; box-shadow: none; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
   .ch-play-sticky .play-btn:disabled { box-shadow: none; }
