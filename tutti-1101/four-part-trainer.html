@@ -1445,7 +1445,8 @@ function showPage(pageId) {
   // ================= 和聲對位演算法引擎 (狀態機語法) =================
   const HARMONY_ENGINE = {
     // v112.10：Lv.2 六四和絃的機率（結尾終止六四、結尾鄰音六四、中段套組）
-    LV2_P: { endCad: 0.075, endPed: 0.015, mid: 0.13, wPass: 3 },
+    LV3_FU: { fwd: 0.6, rev: 1 },   // v.113：Lv.3 以上 vii°6 排「五音在上」的機率（排不出來會改另一種，所以設高一點，實際約各半）
+    LV2_P: { endCad: 0.075, endPed: 0.015, mid: 0.24, wPass: 1.2, wVii: 3.5, fifthUp: 0.55, fifthUpRev: 0.72 },   // v.113：wVii＝vii°6 套組的權重
     getChordPcs: function(sym, isMinor) {
       let is7th = /7|65|43|42/.test(sym);
       if (sym.includes('N')) return [1, 5, 8]; // N: bII (1,5,8)
@@ -1494,6 +1495,8 @@ function showPage(pageId) {
       const base = s => s.replace(/[0-9]/g, '');
       for (let i = 0; i < n; i++) {
         if (seq[i] === 'vii°') return false; // 不出原位 vii°
+        // v.113（作者）：vii°6 只出現在 I–vii°6–I6、I6–vii°6–I（小調 i 同）；套組被「避免相鄰重複」改成 I–vii°6–I、I6–vii°6–I6 時重出
+        if (seq[i] === 'vii°6' && !((/^[Ii]$/.test(seq[i - 1] || '') && /^[Ii]6$/.test(seq[i + 1] || '')) || (/^[Ii]6$/.test(seq[i - 1] || '') && /^[Ii]$/.test(seq[i + 1] || '')))) return false;
         // 副屬和絃可以接非目標和絃（由聲部規則判斷寫不寫得出來），唯獨 V/ii → N6 不行：
         // 臨時導音（升一級）在 N6 裡只能異名同音保留成降二級，沒有真正解決
         if (seq[i].includes('/') && seq[i].split('/')[1] === 'ii' && seq[i + 1] === 'N6') return false;
@@ -1732,12 +1735,15 @@ function showPage(pageId) {
             let bs = pool.filter(b => cands.some(c => c[0] === b));
             // v112.11（作者）：中段優先挑經過六四（機會是其他套組的 wPass 倍）
             const isPass = b => this.sixFourKind(b[1], b[0], b[2]) === 'pass';
-            let wsum = bs.reduce((t, b) => t + (isPass(b) ? LV2_P.wPass : 1), 0), rr = Math.random() * wsum, bundle = bs[bs.length - 1];
-            for (const b of bs) { rr -= isPass(b) ? LV2_P.wPass : 1; if (rr < 0) { bundle = b; break; } }
+            const wOf = b => isPass(b) ? LV2_P.wPass : (b[1] === 'vii°6' ? LV2_P.wVii : 1);   // v.113（作者）：vii°6 套組也加權
+            let wsum = bs.reduce((t, b) => t + wOf(b), 0), rr = Math.random() * wsum, bundle = bs[bs.length - 1];
+            for (const b of bs) { rr -= wOf(b); if (rr < 0) { bundle = b; break; } }
             let sts = cands.filter(c => c[0] === bundle);
             let start = sts[Math.floor(Math.random() * sts.length)][1];
             for (let k = 0; k < 3; k++) { seq[start + k] = bundle[k]; usedIdx.add(start + k); }
             if (/64$/.test(bundle[0])) { seq[start - 1] = pickPD(); usedIdx.add(start - 1); }
+            // v.113（作者）：vii°6 的兩種排法（根音在五音之上／五音在根音之上）各一半，出題時先決定
+            if (bundle[1] === 'vii°6') { seq.viiPref = seq.viiPref || {}; seq.viiPref[start + 1] = Math.random() < (bundle[0] === T ? LV2_P.fifthUp : LV2_P.fifthUpRev) ? 'fifthUp' : 'rootUp'; }   // 五音在上較常排不出來（改出別題），所以機率稍微調高，實際結果約各一半
             hasLv2Feature = true;
           }
         }
@@ -1747,6 +1753,9 @@ function showPage(pageId) {
           let start = 1 + Math.floor(Math.random() * startMax);
           let bundle = BUNDLES[Math.floor(Math.random() * BUNDLES.length)];
           for (let k = 0; k < 3; k++) { seq[start + k] = bundle[k]; usedIdx.add(start + k); }
+          // v.113（作者）：Lv.3 以上的 vii°6 也是兩種排法（根音在上／五音在上）各一半，機率設定同 Lv.2
+          //   寫不出來時保留 vii°6、改用另一種排法（viiSoft），不整題重出，vii°6 出現率維持原本（作者選 B）
+          if (bundle[1] === 'vii°6') { seq.viiPref = seq.viiPref || {}; seq.viiSoft = true; seq.viiPref[start + 1] = Math.random() < (/^[Ii]$/.test(bundle[0]) ? HARMONY_ENGINE.LV3_FU.fwd : HARMONY_ENGINE.LV3_FU.rev) ? 'fifthUp' : 'rootUp'; }
           hasLv2Feature = true;
         }
       }
@@ -2076,7 +2085,7 @@ function showPage(pageId) {
       return null;
     },
 
-    generateLegalVoicings: function(sym, isMinor, keyOffset) {
+    generateLegalVoicings: function(sym, isMinor, keyOffset, allowIncI6) {
       let is7th = /7|65|43|42/.test(sym);
       let isAug6 = (sym === 'It6' || sym === 'Fr6' || sym === 'Ger6');
       let pcs = this.getChordPcs(sym, isMinor);
@@ -2096,7 +2105,7 @@ function showPage(pageId) {
       // 增六：It6 重複根音(1)、四聲部三音；Fr6/Ger6 四音各一
       let augRootPc = isAug6 ? (0 + keyOffset) % 12 : null; // 增六的「1」音
 
-      let voicings = [];
+      let voicings = [], incVoicings = [];
       // 四聲部標準合唱音域 (MIDI)：S:C4-G5, A:G3-C5, T:C3-G4, B:F2-C4
       const B_RANGE = [41, 60], T_RANGE = [48, 67], A_RANGE = [55, 72], S_RANGE = [60, 79];
       for (let b = B_RANGE[0]; b <= B_RANGE[1]; b++) {
@@ -2144,6 +2153,9 @@ function showPage(pageId) {
                 if (presentPcs < 3) {
                   if (isRootTonicTriad && (counts[bassPc] || 0) >= 3 && (counts[(pcs[1]) % 12] || 0) >= 1) {
                     // 允許：三倍根音 + 三音（省略五音）
+                  } else if (allowIncI6 && (counts[pcs[0]] || 0) === 2 && (counts[pcs[1]] || 0) === 2) {
+                    // v.113（作者）：I–vii°6–I6、vii°6 五音在根音之上時，I6 可省略五音（根音、三音各兩個）——最後才用，另外放
+                    let iv = [s, a, t, b]; iv.inc = true; incVoicings.push(iv); continue;
                   } else {
                     continue;
                   }
@@ -2167,7 +2179,7 @@ function showPage(pageId) {
           }
         }
       }
-      return voicings.slice(0, 120);
+      return voicings.slice(0, 120).concat(incVoicings);
     },
 
     // 取得該和絃的導音音級與應解決到的音級（供聲部進行規則檢查用）
@@ -2235,7 +2247,20 @@ function showPage(pageId) {
     },
 
     solveVoiceLeading: function(degSeq, isMinor, keyOffset) {
-      let allVoicings = degSeq.map(sym => this.generateLegalVoicings(sym, isMinor, keyOffset));
+      // v.113：Lv.3 以上指定的 vii°6 排法寫不出來時，不指定排法再解一次（保留 vii°6）
+      if (degSeq.viiPref && degSeq.viiSoft) {
+        const strict = degSeq.slice(); strict.viiPref = degSeq.viiPref;
+        return this.solveVoiceLeading(strict, isMinor, keyOffset) || this.solveVoiceLeading(degSeq.slice(), isMinor, keyOffset);
+      }
+      // v.113：I–vii°6–I6 的 I6 可以多一組「省略五音」的候選（只在 vii°6 五音在根音之上時可用，見下方）
+      const incI6At = i => /^[Ii]6$/.test(degSeq[i]) && degSeq[i - 1] === 'vii°6' && /^[Ii]$/.test(degSeq[i - 2] || '');
+      let allVoicings = degSeq.map((sym, i) => this.generateLegalVoicings(sym, isMinor, keyOffset, incI6At(i)));
+      // v.113：vii°6 五音（4 級音）在根音（導音）之上？只看上方三聲部（vii°6 重複三音，根音、五音各一個）
+      const viiFifthUp = v => { const r = (keyOffset + 11) % 12, f = (keyOffset + 5) % 12; const ri = [0, 1, 2].find(k => v[k] % 12 === r), fi = [0, 1, 2].find(k => v[k] % 12 === f); return ri !== undefined && fi !== undefined && v[fi] > v[ri]; };
+      if (degSeq.viiPref) for (const k in degSeq.viiPref) {   // Lv.2 出題時決定的排法
+        const want = degSeq.viiPref[k] === 'fifthUp', idx = +k;
+        if (degSeq[idx] === 'vii°6' && allVoicings[idx]) allVoicings[idx] = allVoicings[idx].filter(v => viiFifthUp(v) === want);
+      }
       allVoicings = allVoicings.map((vs, i) => vs.filter(v => this.rootTriadDoublingOK(v, degSeq[i], degSeq[i - 1], isMinor, keyOffset)
                                                         && this.dominantSeventhOK(v, degSeq[i], degSeq[i + 1], isMinor, keyOffset)));
       if (allVoicings.some(v => v.length === 0)) return null; // 有和絃完全找不到可用聲位
@@ -2499,7 +2524,9 @@ function showPage(pageId) {
               if (rv) continue;
             }
 
+            if (tv.inc && !viiFifthUp(pv)) continue;   // v.113：省略五音的 I6 只能接在五音在根音之上的 vii°6 後面
             let dist = Math.abs(tv[0]-pv[0]) + Math.abs(tv[1]-pv[1]) + Math.abs(tv[2]-pv[2]) + Math.abs(tv[3]-pv[3]) * 0.5;
+            if (tv.inc) dist += 100000;   // v.113（作者）：能寫出完整的 I6 就一定要完整，省略五音只是最後的選項
             if (tv[0] === pv[0] || tv[1] === pv[1]) dist -= 2;
             dist += doublingPenalty; // 重複音偏好
             dist += regPen(tv);      // v.100：音域偏好
