@@ -1,6 +1,7 @@
 /* 聖詠和聲：出題引擎（v111）
    ⚠ 下面「ALL_KEYS ～ HARMONY_ENGINE」整段原封不動複製自 four-part-trainer.html（v110），
      四部和聲頁的引擎有修改時，這裡要一起更新（聖詠專用的調整都寫在 chorale-gen.js，不改這一段）。
+     v.113：只同步了 ii 類→V 類的聲部進行規則（搜尋「v.113（作者）」），其他部分仍是 v110／v111 的內容。
    可以在頁面與 Web Worker（chorale-worker.js）裡載入。 */
 (function (root) {
   const ALL_KEYS = [
@@ -1417,27 +1418,33 @@
               let cp = this.getChordPcs(currSym, isMinor).map(x => (x + keyOffset) % 12), pp = this.getChordPcs(prevSym, isMinor).map(x => (x + keyOffset) % 12);
               if (!tv.some(x => x % 12 === cp[2]) && !pv.some(x => x % 12 === pp[2])) continue;
             }
-            // 原則 1（硬性）：ii 類 → V 類，上三聲部必須與低音反向，違反直接淘汰
-            if (iiToV_is7) {   // v.111：ii 類七和絃接 V 類七和絃：共同音（2 級、4 級）保持；共同音若成為 V 的低音，上方聲部不必保持。其他聲部照一般規則
+            // v.113（作者）：ii 類 → V 類（不含原位接原位，原位由上面的規則 1／5 處理）照通則：
+            //   共同音（2 級、4 級）若仍在 V 類的上方三聲部裡，就要保持在原聲部（同一個音在兩個聲部時保持一個即可）；
+            //   V7 省五音時 2 級不在和絃裡，不必保持；共同音成為 V 類的低音時，上方聲部不必保持。
+            //   例外（保持共同音一定犯規）：大調 ii6→V（平行八度）；小調 ii°／ii°6 → V、V7（四音完整時）、V42（增二度）
+            //   → 上方三聲部與低音反向（低音不動時不限制）。
+            if (iiToV && !rootToRoot) {
+              const s0 = this.__sopFree ? 1 : 0;   // 聖詠：女高音不受共同音保持／反向限制（同上面規則 1、2、4、5 的 v0）
               let cpcs = this.getChordPcs(currSym, isMinor).map(x => (x + keyOffset) % 12);
               let ppcs = this.getChordPcs(prevSym, isMinor).map(x => (x + keyOffset) % 12);
-              let common = ppcs.filter(x => cpcs.includes(x)), bad = false;
-              for (let vv = 0; vv < 3; vv++) if (common.includes(pv[vv] % 12) && pv[vv] % 12 !== tv[3] % 12 && tv[vv] !== pv[vv]) { bad = true; break; }
-              if (bad) continue;
-            } else if (iiToV && !rootToRoot) { // v.100：原位 ii→V 改由規則 1／5 處理（大調保持共同音）
-              let bassDir = Math.sign(tv[3] - pv[3]); // 低音方向
-              if (bassDir !== 0) {
-                let viol = false;
-                for (let vv = 0; vv < 3; vv++) { // S/A/T 三個上聲部
-                  if (iiToV_is7 && pv[vv] % 12 === iiSeventhCommonPc && tv[vv] % 12 === iiSeventhCommonPc) {
-                    // ii7→V7：共同音三音保持不動，合規
-                    continue;
-                  }
-                  let vDir = Math.sign(tv[vv] - pv[vv]);
-                  // 保持不動（呆滯）或與低音同向 → 違反反向原則，淘汰
-                  if (vDir === 0 || vDir === bassDir) { viol = true; break; }
+              let v7Full = currSym !== 'V7' || tv.some(x => x % 12 === cpcs[2]);
+              let iiContrary = (!isMinor && prevSym === 'ii6' && currSym === 'V')
+                || (isMinor && /^ii°6?$/.test(prevSym) && (currSym === 'V' || currSym === 'V42' || (currSym === 'V7' && v7Full)));
+              if (iiContrary) {
+                let bassDir = Math.sign(tv[3] - pv[3]);
+                if (bassDir !== 0) {
+                  let viol = false;
+                  for (let vv = s0; vv < 3; vv++) { let vDir = Math.sign(tv[vv] - pv[vv]); if (vDir === 0 || vDir === bassDir) { viol = true; break; } }
+                  if (viol) continue;
                 }
-                if (viol) continue;
+              } else {
+                let bad = false;
+                for (let c of ppcs.filter(x => cpcs.includes(x))) {
+                  let had = 0, kept = 0;
+                  for (let vv = s0; vv < 3; vv++) if (pv[vv] % 12 === c) { had++; if (tv[vv] === pv[vv]) kept++; }
+                  if (had > 0 && kept === 0 && [0, 1, 2].some(vv => vv >= s0 && tv[vv] % 12 === c)) { bad = true; break; }
+                }
+                if (bad) continue;
               }
             }
 
