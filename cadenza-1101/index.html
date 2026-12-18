@@ -191,7 +191,7 @@
   .pv.on{ display:block; }
   .main.off{ display:none; }
   /* v112.9 電腦版：預覽時考卷放在左欄，右邊的設定與列表、拉桿都留著；出題頁藏在底下繼續運作（重抽要用） */
-  .main > .left, .main > .pv, .main > .pvz{ grid-column:1; grid-row:1; }
+  .main > .left, .main > .pv, .main > .pvz, .main > .pvwake{ grid-column:1; grid-row:1; }
   .main > .split{ grid-column:2; grid-row:1; }
   .main > .right{ grid-column:3; grid-row:1; }
   body:not(.m) .main.off{ display:grid; }
@@ -206,6 +206,12 @@
   .pvz button:hover{ background:var(--panel); }
   .pvz .it-ins{ min-width:74px; justify-content:center; border-color:transparent; color:var(--ink); }
   .pvz .it-ins:hover{ background:var(--panel); }
+  /* v114 喇叭喚醒（小耳朵）：縮放列正上方；開啟時亮起、關閉時灰色 */
+  .pvwake{ display:none; align-self:end; justify-self:end; z-index:3; margin:0 26px 80px 0; width:38px; height:38px; padding:0; align-items:center; justify-content:center; background:#fff; border:1px solid var(--panel-border); border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.12); color:#a3a9b6; cursor:pointer; }
+  body.pvon:not(.m) .pvwake{ display:flex; }
+  .pvwake:hover{ background:var(--panel); }
+  .pvwake.on{ color:#fff; background:#2563eb; border-color:#2563eb; }
+  .pvwake svg{ width:22px; height:22px; }
   .pv-hint{ text-align:center; font-size:12.5px; color:var(--ink-soft); margin-bottom:12px; }
   .pages{ display:flex; flex-direction:column; align-items:center; gap:18px; }
 
@@ -495,6 +501,7 @@
   </div>
   <!-- v108：左右分隔（拖曳調整右邊寬度，雙擊恢復預設） -->
   <div class="split d-only" id="split" title="拖曳調整寬度（雙擊恢復）"><span class="knob"><i></i><i></i><i></i></span></div>
+  <button class="pvwake" id="pvWake" type="button" aria-pressed="false" title="喇叭喚醒：保持喇叭運作，避免題目開頭被吃掉（目前關閉）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a3.5 3.5 0 1 1-7 0"/><path d="M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1 0 4"/></svg></button>
   <div class="pvz" id="pvZoom"><button id="pzOut" title="縮小">－</button><span class="it-ins" title="縮放"><span id="pzLab">100%</span>&nbsp;▾<select id="pzSel"><option value="fw">符合寬度</option><option value="fp">整頁</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select></span><button id="pzIn" title="放大">＋</button></div>
   <div class="right">
     <div id="setSlotD"></div>

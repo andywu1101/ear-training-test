@@ -706,10 +706,41 @@
       return page;
     });
   }
+  /* ---------- v114 喇叭喚醒（作者）：小耳朵開啟時，背景播 1Hz、1% 的正弦波（聽不到），讓藍牙喇叭不進入待機；
+     預覽解答的播放鈕播題目時暫停、播完恢復；開關與暫停都 0.05 秒淡入淡出。預設關閉、不記住狀態。
+     只用網頁即時的聲音輸出，mp3／影片匯出用的是離線算圖，不會錄進去。 ---------- */
+  var wake = { ctx: null, g: null, on: false, held: false, offT: null };
+  function wakeApply() {
+    if (!wake.g) return;
+    var t = wake.ctx.currentTime, gn = wake.g.gain;
+    gn.cancelScheduledValues(t); gn.setValueAtTime(gn.value, t);
+    gn.linearRampToValueAtTime(wake.on && !wake.held ? 0.01 : 0, t + 0.05);
+  }
+  function wakeHold(h) { if (wake.held === h) return; wake.held = h; wakeApply(); }
+  $('pvWake').onclick = function () {
+    var btn = this;
+    wake.on = !wake.on; clearTimeout(wake.offT);
+    if (wake.on) {
+      if (!wake.ctx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) { wake.on = false; flash('這個瀏覽器不支援喇叭喚醒'); return; }
+        wake.ctx = new AC(); wake.g = wake.ctx.createGain(); wake.g.gain.value = 0; wake.g.connect(wake.ctx.destination);
+        var o = wake.ctx.createOscillator(); o.frequency.value = 1; o.connect(wake.g); o.start();
+      }
+      if (wake.ctx.state === 'suspended') wake.ctx.resume();
+    } else if (wake.ctx) {
+      wake.offT = setTimeout(function () { if (!wake.on) wake.ctx.suspend(); }, 120);   // 淡出後暫停，不占資源
+    }
+    wakeApply();
+    btn.classList.toggle('on', wake.on); btn.setAttribute('aria-pressed', String(wake.on));
+    btn.title = '喇叭喚醒：保持喇叭運作，避免題目開頭被吃掉（目前' + (wake.on ? '開啟' : '關閉') + '）';
+  };
+
   /* ---------- 預覽解答的播放鈕＋速度拉桿（只在螢幕上）---------- */
   var player = { audio: null, id: null, btn: null };
   function stopPlayer() {
     if (player.audio) { player.audio.pause(); URL.revokeObjectURL(player.audio.src); }
+    wakeHold(false);   // v114：題目停止／播完，喚醒訊號恢復
     if (player.btn) player.btn.textContent = '▶';
     player.audio = null; player.id = null; player.btn = null;
   }
@@ -729,6 +760,7 @@
         var a = new Audio(URL.createObjectURL(wavBlob(buf)));
         player.audio = a; b.textContent = '■';
         a.onended = function () { if (player.audio === a) stopPlayer(); };
+        a.onplaying = function () { if (player.audio === a) wakeHold(true); };   // v114：開始出聲時喚醒訊號暫停
         a.play().catch(function () { stopPlayer(); });
       } catch (e) { stopPlayer(); flash('播放失敗：' + e.message); }
     };
