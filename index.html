@@ -457,47 +457,163 @@ window.addEventListener('appinstalled', function(){
   /* v.99.5：整個 App 不能選取文字——長按按鈕不會選到字、也不會跳出放大鏡與選單（像原生 App）；輸入框除外 */
   html, body{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   input, textarea, [contenteditable="true"]{ -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
-  /* 聖誕演奏祝福（2026，1/6 截止後自動不顯示；之後整段刪除） */
-  .xmas-box{ position:relative; background:#fffdf8; border-radius:18px; overflow:hidden; margin:auto; max-width:380px; width:100%; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.35); border:3px solid #b8323a; }
-  .xmas-top{ position:relative; background:linear-gradient(180deg,#1f5c3a,#174a2e); color:#fff; padding:22px 20px 18px; overflow:hidden; }
-  .xmas-top h3{ font-family:var(--font-display); font-size:24px; font-weight:600; margin:6px 0 0; color:#fbe6a2; letter-spacing:.02em; }
-  .xmas-top .xmas-sub{ font-size:13px; color:#d7eadc; margin-top:4px; }
-  .xmas-holly{ display:block; margin:0 auto; width:64px; height:34px; }
-  .xmas-snow{ position:absolute; inset:0; pointer-events:none; }
-  .xmas-snow i{ position:absolute; top:-10px; color:#fff; opacity:.8; font-style:normal; font-size:12px; animation:xmasFall linear infinite; }
-  @keyframes xmasFall{ to{ transform:translateY(130px) rotate(180deg); opacity:0; } }
-  @media (prefers-reduced-motion:reduce){ .xmas-snow i{ animation:none; } }
-  .xmas-ribbon{ height:8px; background:repeating-linear-gradient(45deg,#b8323a 0 10px,#fff 10px 20px); }
-  .xmas-video{ position:relative; width:min(100%, 260px); aspect-ratio:9/16; margin:18px auto 0; border-radius:12px; overflow:hidden; background:#111; box-shadow:0 6px 18px rgba(0,0,0,.25); }
-  @media (max-height:740px){ .xmas-video{ width:min(100%, 200px); } }
-  .xmas-video iframe{ position:absolute; inset:0; width:100%; height:100%; border:0; }
-  .xmas-msg{ font-size:15.5px; line-height:1.8; color:var(--ink); margin:16px 22px 4px; }
-  .xmas-sign{ font-size:14px; color:#b8323a; font-weight:700; margin:0 22px 14px; text-align:right; }
-  .xmas-close{ font-family:var(--font-body); font-weight:700; font-size:15px; padding:10px 34px; margin:0 0 20px; border-radius:999px; background:#b8323a; color:#fff; border:none; cursor:pointer; touch-action:manipulation; }
-  .xmas-btn{ display:none; margin:6px auto 0; font-family:var(--font-body); font-size:14px; color:#1f5c3a; background:#eef6f0; border:1px solid #cfe3d5; border-radius:999px; padding:5px 14px; cursor:pointer; touch-action:manipulation; }
-  body.xmas .xmas-btn{ display:inline-block; }
-  /* 聖誕裝飾（body.xmas 時才出現；JS 依日期加上，2027/1/6 之後自動不加） */
-  .xmas-snowfall{ display:none; position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; }
-  body.xmas .xmas-snowfall{ display:block; }
-  .xmas-snowfall i{ position:absolute; top:-24px; font-style:normal; color:#9fbcd1; text-shadow:0 0 2px #fff; animation:xmasDrift linear infinite; }
-  @keyframes xmasDrift{ 0%{ transform:translate(0,0) rotate(0); } 50%{ transform:translate(18px,55vh) rotate(160deg); } 100%{ transform:translate(-6px,110vh) rotate(320deg); } }
-  .xmas-lights{ display:none; position:absolute; left:0; right:0; top:-5px; height:30px; pointer-events:none; z-index:2;
-    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='30'%3E%3Cpath d='M0 4 Q30 16 60 4 T120 4' fill='none' stroke='%23395a43' stroke-width='1.6'/%3E%3Cg%3E%3Crect x='13' y='8' width='4' height='4' fill='%23395a43'/%3E%3Cellipse cx='15' cy='17' rx='4' ry='6' fill='%23d23b45'/%3E%3Crect x='43' y='10' width='4' height='4' fill='%23395a43'/%3E%3Cellipse cx='45' cy='19' rx='4' ry='6' fill='%23e8b53a'/%3E%3Crect x='73' y='8' width='4' height='4' fill='%23395a43'/%3E%3Cellipse cx='75' cy='17' rx='4' ry='6' fill='%233f9a5c'/%3E%3Crect x='103' y='10' width='4' height='4' fill='%23395a43'/%3E%3Cellipse cx='105' cy='19' rx='4' ry='6' fill='%233b7bd2'/%3E%3C/g%3E%3C/svg%3E") repeat-x; }
-  body.xmas .xmas-lights{ display:block; }
-  .xmas-lights.twinkle{ animation:xmasTwinkle 2.4s ease-in-out infinite alternate; }
-  @keyframes xmasTwinkle{ from{ filter:brightness(1); } to{ filter:brightness(1.35) saturate(1.2); } }
-  body.xmas .cover-clef{ position:relative; display:inline-block; }
-  body.xmas .cover-clef::after{ content:''; position:absolute; width:.6em; height:.5em; top:-.19em; left:.02em; transform:rotate(6deg); transform-origin:40% 80%;
-    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 38'%3E%3Cpath d='M6 30 C10 14 22 4 34 6 C40 7 42 14 40 20 L34 30 Z' fill='%23d23b45'/%3E%3Crect x='3' y='27' width='31' height='8' rx='4' fill='%23fff' stroke='%23e6e1d6'/%3E%3Ccircle cx='40' cy='22' r='5' fill='%23fff' stroke='%23e6e1d6'/%3E%3C/svg%3E") no-repeat center/contain; }
-  .xmas-cover-btn{ display:none; position:absolute; right:14px; bottom:14px; z-index:3; font-family:var(--font-body); font-size:14px; color:#1f5c3a; background:#eef6f0; border:1px solid #cfe3d5; border-radius:999px; padding:5px 14px; cursor:pointer; touch-action:manipulation; }
-  body.xmas .xmas-cover-btn{ display:inline-block; }
-  @media (prefers-reduced-motion:reduce){ .xmas-snowfall{ display:none!important; } .xmas-lights.twinkle{ animation:none; } }
+  /* ===== 節慶主題（v.115）：body 加上 fest-<主題> class 時才出現，其他時候全部隱藏 ===== */
+  .fest-top, .fest-fall, .fest-moon, .fest-cover-text{ display:none; }
+  .fest-top{ position:absolute; left:0; right:0; top:-4px; height:46px; pointer-events:none; z-index:2; background-repeat:repeat-x; }
+  .fest-fall{ position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; }
+  .fest-fall i{ position:absolute; top:-30px; width:14px; height:14px; background:no-repeat center/contain; animation:festFall linear infinite; }
+  @keyframes festFall{ 0%{ transform:translate(0,0) rotate(0); } 50%{ transform:translate(18px,55vh) rotate(170deg); } 100%{ transform:translate(-6px,112vh) rotate(340deg); } }
+  @keyframes festRise{ 0%{ transform:translate(0,112vh); opacity:0; } 10%{ opacity:1; } 100%{ transform:translate(14px,-10vh); opacity:.2; } }
+  @keyframes festSway{ from{ transform:rotate(-1.5deg); } to{ transform:rotate(1.5deg); } }
+  @keyframes festTwinkle{ from{ filter:brightness(1); } to{ filter:brightness(1.35) saturate(1.2); } }
+  body[class*="fest-"] .fest-top, body[class*="fest-"] .fest-fall{ display:block; }
+  body[class*="fest-"] .cover-clef{ position:relative; display:inline-block; }
+  body[class*="fest-"] .cover-clef::after{ content:''; position:absolute; background:no-repeat center/contain; pointer-events:none; }
+  @media (prefers-reduced-motion:reduce){ .fest-fall{ display:none!important; } .fest-top{ animation:none!important; } }
+
+  /* 聖誕：燈串、雪花、聖誕帽 */
+  body.fest-xmas .fest-top{ height:30px; animation:festTwinkle 2.4s ease-in-out infinite alternate;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='30'%3E%3Cpath d='M0 4 Q30 16 60 4 T120 4' fill='none' stroke='%23395a43' stroke-width='1.6'/%3E%3Crect x='13' y='8' width='4' height='4' fill='%23395a43'/%3E%3Cellipse cx='15' cy='17' rx='4' ry='6' fill='%23d23b45'/%3E%3Crect x='43' y='10' width='4' height='4' fill='%23395a43'/%3E%3Cellipse cx='45' cy='19' rx='4' ry='6' fill='%23e8b53a'/%3E%3Crect x='73' y='8' width='4' height='4' fill='%23395a43'/%3E%3Cellipse cx='75' cy='17' rx='4' ry='6' fill='%233f9a5c'/%3E%3Crect x='103' y='10' width='4' height='4' fill='%23395a43'/%3E%3Cellipse cx='105' cy='19' rx='4' ry='6' fill='%233b7bd2'/%3E%3C/svg%3E"); }
+  body.fest-xmas .fest-fall i{ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cg stroke='%239fbcd1' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M10 1v18M2.2 5.5l15.6 9M2.2 14.5l15.6-9'/%3E%3Cpath d='M7.5 2.5L10 5l2.5-2.5M7.5 17.5L10 15l2.5 2.5'/%3E%3C/g%3E%3C/svg%3E"); }
+  body.fest-xmas .cover-clef::after{ width:.6em; height:.5em; top:-.19em; left:.02em; transform:rotate(6deg); transform-origin:40% 80%;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 38'%3E%3Cpath d='M6 30 C10 14 22 4 34 6 C40 7 42 14 40 20 L34 30 Z' fill='%23d23b45'/%3E%3Crect x='3' y='27' width='31' height='8' rx='4' fill='%23fff' stroke='%23e6e1d6'/%3E%3Ccircle cx='40' cy='22' r='5' fill='%23fff' stroke='%23e6e1d6'/%3E%3C/svg%3E"); }
+
+  /* 新年快樂：三角旗、彩色紙花、派對帽、HAPPY NEW YEAR~ */
+  body.fest-ny .fest-top{ height:34px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='34'%3E%3Cpath d='M0 4 Q24 14 48 4 T96 4' fill='none' stroke='%23b8932f' stroke-width='1.4'/%3E%3Cpath d='M10 7 L18 7 L14 22 Z' fill='%23e3b93f'/%3E%3Cpath d='M34 10 L42 10 L38 25 Z' fill='%232f4f8a'/%3E%3Cpath d='M58 10 L66 10 L62 25 Z' fill='%23d65a6c'/%3E%3Cpath d='M82 7 L90 7 L86 22 Z' fill='%2342a3a0'/%3E%3C/svg%3E"); }
+  body.fest-ny .fest-fall i{ width:7px; height:12px; border-radius:2px; background:#e3b93f; }
+  body.fest-ny .fest-fall i:nth-child(5n+1){ background:#2f4f8a; } body.fest-ny .fest-fall i:nth-child(5n+2){ background:#d65a6c; }
+  body.fest-ny .fest-fall i:nth-child(5n+3){ background:#42a3a0; } body.fest-ny .fest-fall i:nth-child(5n+4){ background:#8a63c9; }
+  body.fest-ny .cover-clef::after{ width:.5em; height:.62em; top:-.42em; left:.1em; transform:rotate(12deg); transform-origin:50% 90%;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 50'%3E%3CclipPath id='c'%3E%3Cpath d='M20 6 L36 44 L4 44 Z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23c)'%3E%3Crect width='40' height='50' fill='%232f4f8a'/%3E%3Cpath d='M-10 30 L40 10 L40 16 L-10 36 Z M-10 44 L40 24 L40 30 L-10 50 Z' fill='%23e3b93f'/%3E%3C/g%3E%3Crect x='2' y='42' width='36' height='6' rx='3' fill='%23e3b93f'/%3E%3Ccircle cx='20' cy='6' r='5' fill='%23d65a6c'/%3E%3C/svg%3E"); }
+  body.fest-ny .fest-cover-text{ display:block; margin:8px 0 0; font-family:var(--font-display); font-weight:700; font-size:22px; letter-spacing:.12em; color:#c99a2e; text-shadow:0 1px 0 #fff3cf; }
+
+  /* 春節：紅燈籠（搖晃）、梅花、福字 */
+  body.fest-cny .fest-top{ height:50px; transform-origin:50% 0; animation:festSway 3s ease-in-out infinite alternate;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='50'%3E%3Cpath d='M0 3 Q27 9 55 3 T110 3' fill='none' stroke='%239a2a2a' stroke-width='1.4'/%3E%3Cg id='l'%3E%3Cpath d='M27 6v5' stroke='%239a2a2a' stroke-width='1.2'/%3E%3Crect x='22' y='10' width='10' height='3' rx='1' fill='%23e3b93f'/%3E%3Cellipse cx='27' cy='22' rx='12' ry='10' fill='%23d7262e'/%3E%3Cpath d='M27 12v20M20 13.5q-3 8.5 0 17M34 13.5q3 8.5 0 17' stroke='%23a8161d' stroke-width='1' fill='none'/%3E%3Crect x='22' y='31' width='10' height='3' rx='1' fill='%23e3b93f'/%3E%3Cpath d='M27 34v10M25 35v8M29 35v8' stroke='%23e3b93f' stroke-width='1'/%3E%3C/g%3E%3Cuse href='%23l' x='55' y='3'/%3E%3C/svg%3E"); }
+  body.fest-cny .fest-fall i{ width:15px; height:15px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cg fill='%23f29ab0'%3E%3Ccircle cx='10' cy='4.5' r='4'/%3E%3Ccircle cx='15.2' cy='8.3' r='4'/%3E%3Ccircle cx='13.2' cy='14.5' r='4'/%3E%3Ccircle cx='6.8' cy='14.5' r='4'/%3E%3Ccircle cx='4.8' cy='8.3' r='4'/%3E%3C/g%3E%3Ccircle cx='10' cy='10' r='2.4' fill='%23ffe08a'/%3E%3C/svg%3E"); }
+  body.fest-cny .fest-fall i:nth-child(3n){ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='8' fill='%23e3b93f' stroke='%23b8932f'/%3E%3Crect x='7.5' y='7.5' width='5' height='5' fill='%23fff3cf' stroke='%23b8932f'/%3E%3C/svg%3E"); }
+  body.fest-cny .cover-clef::after{ width:.46em; height:.46em; top:-.3em; left:.13em; transform:rotate(8deg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='7' y='7' width='26' height='26' transform='rotate(45 20 20)' fill='%23d7262e' stroke='%23e3b93f' stroke-width='2'/%3E%3Ctext x='20' y='27' text-anchor='middle' font-size='19' font-weight='700' fill='%23f6d36b' font-family='serif'%3E%E7%A6%8F%3C/text%3E%3C/svg%3E"); }
+
+  /* 元宵：彩色圓燈籠、天燈往上飄、譜號掛小燈籠 */
+  body.fest-lantern .fest-top{ height:46px; transform-origin:50% 0; animation:festSway 3.4s ease-in-out infinite alternate;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='46'%3E%3Cpath d='M0 3 Q30 9 60 3 T120 3' fill='none' stroke='%23866a3a' stroke-width='1.3'/%3E%3Cg%3E%3Cpath d='M15 6v5' stroke='%23866a3a'/%3E%3Ccircle cx='15' cy='19' r='9' fill='%23f2a03d'/%3E%3Cpath d='M15 28v8' stroke='%23d7262e' stroke-width='1.5'/%3E%3Cpath d='M45 7v6' stroke='%23866a3a'/%3E%3Ccircle cx='45' cy='21' r='9' fill='%23e05a8a'/%3E%3Cpath d='M45 30v8' stroke='%23f6d36b' stroke-width='1.5'/%3E%3Cpath d='M75 7v5' stroke='%23866a3a'/%3E%3Ccircle cx='75' cy='20' r='9' fill='%23f6c945'/%3E%3Cpath d='M75 29v8' stroke='%23d7262e' stroke-width='1.5'/%3E%3Cpath d='M105 6v6' stroke='%23866a3a'/%3E%3Ccircle cx='105' cy='20' r='9' fill='%23d7262e'/%3E%3Cpath d='M105 29v8' stroke='%23f6d36b' stroke-width='1.5'/%3E%3C/g%3E%3C/svg%3E"); }
+  body.fest-lantern .fest-fall i{ width:16px; height:20px; animation-name:festRise; filter:drop-shadow(0 0 6px rgba(255,170,60,.7));
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 20'%3E%3Cpath d='M3 2 H13 L15 18 H1 Z' fill='%23f6a93b'/%3E%3Cpath d='M3 2 H13 L13.5 6 H2.5 Z' fill='%23e07b22'/%3E%3C/svg%3E"); }
+  body.fest-lantern .cover-clef::after{ width:.34em; height:.56em; top:-.1em; left:-.04em; transform:rotate(6deg); transform-origin:50% 0;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 40'%3E%3Cpath d='M22 2 Q16 4 12 9' stroke='%23866a3a' stroke-width='1.4' fill='none'/%3E%3Crect x='8' y='8' width='8' height='3' rx='1' fill='%23e3b93f'/%3E%3Ccircle cx='12' cy='19' r='9' fill='%23d7262e'/%3E%3Cpath d='M12 10v18' stroke='%23a8161d'/%3E%3Crect x='8' y='27' width='8' height='3' rx='1' fill='%23e3b93f'/%3E%3Cpath d='M12 30v9' stroke='%23e3b93f' stroke-width='1.5'/%3E%3C/svg%3E"); }
+
+  /* 端午：粽子串、竹葉飄落、譜號掛香包 */
+  body.fest-duanwu .fest-top{ height:44px; transform-origin:50% 0; animation:festSway 3.2s ease-in-out infinite alternate;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='44'%3E%3Cpath d='M0 3 Q25 9 50 3 T100 3' fill='none' stroke='%23866a3a' stroke-width='1.3'/%3E%3Cg id='z'%3E%3Cpath d='M25 6v6' stroke='%23866a3a'/%3E%3Cpath d='M25 12 L37 32 L13 32 Z' fill='%234f9a4f' stroke='%232f6e35' stroke-linejoin='round'/%3E%3Cpath d='M17 25 H33' stroke='%23d9c27a' stroke-width='2'/%3E%3C/g%3E%3Cuse href='%23z' x='50' y='3'/%3E%3C/svg%3E"); }
+  body.fest-duanwu .fest-fall i{ width:18px; height:10px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 12'%3E%3Cpath d='M1 6 Q12 -2 23 6 Q12 14 1 6 Z' fill='%236cae5e'/%3E%3Cpath d='M2 6 H22' stroke='%234a8a3f' stroke-width='.8'/%3E%3C/svg%3E"); }
+  body.fest-duanwu .cover-clef::after{ width:.34em; height:.56em; top:-.08em; left:-.04em; transform:rotate(6deg); transform-origin:50% 0;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 40'%3E%3Cpath d='M22 2 Q16 4 12 9' stroke='%23d7262e' stroke-width='1.4' fill='none'/%3E%3Cpath d='M12 9 L21 19 L12 29 L3 19 Z' fill='%23d7262e' stroke='%23e3b93f' stroke-width='1.2'/%3E%3Ccircle cx='12' cy='19' r='3' fill='%23f6d36b'/%3E%3Cpath d='M12 29v10M10 30v8M14 30v8' stroke='%23e3b93f' stroke-width='1.2'/%3E%3C/svg%3E"); }
+
+  /* 中秋（class 用 fest-midautumn，避免和 .fest-moon 元素同名）：右上角月亮、桂花飄落、譜號戴兔耳朵 */
+  .fest-moon{ position:fixed; top:56px; right:6%; width:110px; height:110px; border-radius:50%; z-index:-1; pointer-events:none;
+    background:radial-gradient(circle at 38% 35%, #fff7d6 0%, #f8e39a 55%, #efcf6e 100%); box-shadow:0 0 40px 12px rgba(248,227,154,.55); }
+  .fest-moon::after{ content:''; position:absolute; inset:22% 18% 18% 26%; background:no-repeat center/contain; opacity:.35;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M14 34 C6 34 6 24 12 22 C10 14 12 4 15 4 C17 4 17 12 16 18 C18 12 21 5 23 6 C25 7 21 16 19 21 C26 20 32 25 30 32 C29 35 24 35 22 34 Z' fill='%23c9a24a'/%3E%3C/svg%3E"); }
+  body.fest-midautumn .fest-moon{ display:block; }
+  @media (max-width:600px){ .fest-moon{ width:74px; height:74px; top:48px; right:5%; } }
+  body.fest-midautumn .fest-top{ display:none; }
+  body.fest-midautumn .fest-fall i{ width:9px; height:9px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cg fill='%23f0b429'%3E%3Ccircle cx='6' cy='3' r='2.6'/%3E%3Ccircle cx='9' cy='6' r='2.6'/%3E%3Ccircle cx='6' cy='9' r='2.6'/%3E%3Ccircle cx='3' cy='6' r='2.6'/%3E%3C/g%3E%3Ccircle cx='6' cy='6' r='1.4' fill='%23d9861a'/%3E%3C/svg%3E"); }
+  body.fest-midautumn .cover-clef::after{ width:.46em; height:.5em; top:-.38em; left:.13em; transform:rotate(8deg); transform-origin:50% 100%;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 44'%3E%3Cpath d='M12 40 C6 28 6 6 12 4 C18 6 18 28 16 40 Z' fill='%23fff' stroke='%23e6e1d6'/%3E%3Cpath d='M12 34 C9 26 9 12 12 9 C15 12 15 26 13.5 34 Z' fill='%23f6b8c6'/%3E%3Cpath d='M26 40 C24 28 26 6 32 5 C38 8 34 28 30 40 Z' fill='%23fff' stroke='%23e6e1d6'/%3E%3Cpath d='M27 34 C26 26 28 12 31.5 10 C34 13 32 26 29.5 34 Z' fill='%23f6b8c6'/%3E%3Crect x='6' y='36' width='30' height='7' rx='3.5' fill='%23fff' stroke='%23e6e1d6'/%3E%3C/svg%3E"); }
+
+  /* 萬聖節：橘黑三角旗＋蝙蝠、蝙蝠與糖果飄落、巫師帽 */
+  body.fest-halloween .fest-top{ height:34px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='34'%3E%3Cpath d='M0 4 Q24 14 48 4 T96 4' fill='none' stroke='%233a2a4a' stroke-width='1.4'/%3E%3Cpath d='M10 7 L18 7 L14 22 Z' fill='%23f28c28'/%3E%3Cpath d='M34 10 L42 10 L38 25 Z' fill='%232b2233'/%3E%3Cpath d='M58 10 L66 10 L62 25 Z' fill='%237b4fb0'/%3E%3Cpath d='M82 7 L90 7 L86 22 Z' fill='%23f28c28'/%3E%3C/svg%3E"); }
+  body.fest-halloween .fest-fall i{ width:22px; height:12px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 16'%3E%3Cpath d='M15 5 C13 3 12 3 11 5 C8 2 3 2 0 6 C3 6 5 8 5 11 C7 9 9 9 11 11 C12 9 13 9 15 13 C17 9 18 9 19 11 C21 9 23 9 25 11 C25 8 27 6 30 6 C27 2 22 2 19 5 C18 3 17 3 15 5 Z' fill='%233a2a4a'/%3E%3C/svg%3E"); }
+  body.fest-halloween .fest-fall i:nth-child(3n){ width:14px; height:14px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cellipse cx='10' cy='11' rx='8' ry='7' fill='%23f28c28'/%3E%3Cpath d='M10 4 V2' stroke='%235a7a2a' stroke-width='2'/%3E%3Cpath d='M6 10 L8 8 L9 10 Z M14 10 L12 8 L11 10 Z M6 13 Q10 16 14 13' fill='%233a2a4a' stroke='%233a2a4a' stroke-width='.8'/%3E%3C/svg%3E"); }
+  body.fest-halloween .cover-clef::after{ width:.66em; height:.58em; top:-.36em; left:-.02em; transform:rotate(8deg); transform-origin:45% 85%;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 44'%3E%3Cpath d='M14 34 L22 10 C24 4 30 2 36 4 C32 6 30 9 30 14 L34 34 Z' fill='%232b2233'/%3E%3Cpath d='M15.5 30 L33 30 L34 34 L14 34 Z' fill='%237b4fb0'/%3E%3Cellipse cx='24' cy='36' rx='22' ry='5' fill='%232b2233'/%3E%3Crect x='21' y='29' width='6' height='6' fill='none' stroke='%23f6c945' stroke-width='1.5'/%3E%3C/svg%3E"); }
+  /* 節慶祝福視窗（共用）：主題色由 data-fest 決定 */
+  .greet-box{ position:relative; background:#fffdf8; border-radius:18px; overflow:hidden; margin:auto; max-width:380px; width:100%; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,.35); border:3px solid var(--g-edge,#b8323a); }
+  .greet-top{ position:relative; background:var(--g-top,linear-gradient(180deg,#1f5c3a,#174a2e)); color:#fff; padding:22px 20px 18px; overflow:hidden; }
+  .greet-top h3{ font-family:var(--font-display); font-size:24px; font-weight:600; margin:6px 0 0; color:#fbe6a2; letter-spacing:.02em; }
+  .greet-sub{ font-size:13px; color:var(--g-subc,#d7eadc); margin-top:4px; }
+  .greet-icon{ display:block; margin:0 auto; width:64px; height:36px; background:no-repeat center/contain; }
+  .greet-ribbon{ height:8px; background:var(--g-ribbon,repeating-linear-gradient(45deg,#b8323a 0 10px,#fff 10px 20px)); }
+  .greet-video{ position:relative; width:min(100%,260px); aspect-ratio:9/16; margin:18px auto 0; border-radius:12px; overflow:hidden; background:#111; box-shadow:0 6px 18px rgba(0,0,0,.25); }
+  .greet-video:empty{ display:none; }
+  @media (max-height:740px){ .greet-video{ width:min(100%,200px); } }
+  .greet-video iframe{ position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .greet-msg{ font-size:15.5px; line-height:1.8; color:var(--ink); margin:18px 22px 4px; white-space:pre-line; }
+  .greet-sign{ font-size:14px; color:var(--g-edge,#b8323a); font-weight:700; margin:0 22px 14px; text-align:right; }
+  .greet-close{ font-family:var(--font-body); font-weight:700; font-size:15px; padding:10px 34px; margin:0 0 20px; border-radius:999px; background:var(--g-edge,#b8323a); color:#fff; border:none; cursor:pointer; touch-action:manipulation; }
+  /* 春節視窗：清新版（米白底、梅枝、紅色印章感標題） */
+  .greet-box[data-fest="cny"]{ --g-edge:#c8414a; border:1px solid #ecd9cf; background:#fffaf5; }
+  .greet-box[data-fest="cny"] .greet-top{ background:#fffaf5; color:#5a3a32; padding:26px 20px 6px; }
+  .greet-box[data-fest="cny"] .greet-top::before{ content:''; position:absolute; top:0; right:0; width:150px; height:110px; opacity:.95; background:no-repeat right top/contain;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 110'%3E%3Cpath d='M150 8 C120 14 100 26 82 46 C70 60 56 66 40 70' stroke='%236b4a3a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Cpath d='M104 30 C108 44 106 56 98 66' stroke='%236b4a3a' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3Cg fill='%23f3a6b5'%3E%3Ccircle cx='60' cy='62' r='5'/%3E%3Ccircle cx='66' cy='57' r='5'/%3E%3Ccircle cx='70' cy='64' r='5'/%3E%3Ccircle cx='64' cy='69' r='5'/%3E%3Ccircle cx='57' cy='69' r='5'/%3E%3C/g%3E%3Ccircle cx='63' cy='64' r='2.2' fill='%23e86a7e'/%3E%3Cg fill='%23f7c1cb'%3E%3Ccircle cx='97' cy='60' r='4'/%3E%3Ccircle cx='102' cy='64' r='4'/%3E%3Ccircle cx='99' cy='70' r='4'/%3E%3Ccircle cx='93' cy='69' r='4'/%3E%3Ccircle cx='92' cy='63' r='4'/%3E%3C/g%3E%3Ccircle cx='97' cy='65' r='1.8' fill='%23e86a7e'/%3E%3Ccircle cx='122' cy='18' r='3.5' fill='%23e86a7e'/%3E%3Ccircle cx='44' cy='70' r='3' fill='%23e86a7e'/%3E%3Ccircle cx='86' cy='42' r='3' fill='%23f3a6b5'/%3E%3C/svg%3E"); }
+  .greet-box[data-fest="cny"] .greet-icon{ width:46px; height:46px; margin:0 0 0 2px; border-radius:8px; background:#c8414a;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 46'%3E%3Ctext x='23' y='32' text-anchor='middle' font-size='26' font-weight='700' fill='%23fff7ee' font-family='serif'%3E%E6%98%A5%3C/text%3E%3C/svg%3E"); transform:rotate(-4deg); box-shadow:0 2px 6px rgba(200,65,74,.25); }
+  .greet-box[data-fest="cny"] .greet-top h3{ color:#b8323a; text-align:left; margin-top:12px; font-size:25px; letter-spacing:.08em; }
+  .greet-box[data-fest="cny"] .greet-sub{ color:#a07a6a; text-align:left; letter-spacing:.04em; }
+  .greet-box[data-fest="cny"] .greet-ribbon{ height:1px; margin:14px 22px 0; background:#ecd9cf; }
+  .greet-box[data-fest="cny"] .greet-msg{ color:#4a3a34; text-align:left; margin:16px 24px 4px; font-size:16px; }
+  .greet-box[data-fest="cny"] .greet-sign{ color:#b8323a; }
+  .greet-box[data-fest="cny"] .greet-close{ background:transparent; color:#b8323a; border:1.5px solid #e2b8b0; padding:9px 34px; }
+  .greet-box[data-fest="xmas"] .greet-icon{ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 34'%3E%3Cpath d='M30 18c-6-1-10-6-11-12 3 2 6 1 8-1 0 4 2 7 5 8-2 1-2 3-2 5z' fill='%233f9a5c'/%3E%3Cpath d='M34 18c6-1 10-6 11-12-3 2-6 1-8-1 0 4-2 7-5 8 2 1 2 3 2 5z' fill='%234fb06c'/%3E%3Ccircle cx='27' cy='22' r='4.5' fill='%23d23b45'/%3E%3Ccircle cx='37' cy='22' r='4.5' fill='%23d23b45'/%3E%3Ccircle cx='32' cy='27' r='4.5' fill='%23e0474f'/%3E%3C/svg%3E"); }
+  .greet-snow{ display:none; position:absolute; inset:0; pointer-events:none; }
+  .greet-box[data-fest="xmas"] .greet-snow{ display:block; }
+  .greet-snow i{ position:absolute; top:-10px; color:#fff; opacity:.8; font-style:normal; font-size:12px; animation:greetSnow linear infinite; }
+  @keyframes greetSnow{ to{ transform:translateY(130px) rotate(180deg); opacity:0; } }
+  @media (prefers-reduced-motion:reduce){ .greet-snow i{ animation:none; } }
+  /* 節慶按鈕：封面右下角、選單版號下方（只在有祝福視窗的節慶出現） */
+  .fest-cover-btn, .fest-menu-btn{ display:none; font-family:var(--font-body); font-size:14px; color:#1f5c3a; background:#eef6f0; border:1px solid #cfe3d5; border-radius:999px; padding:5px 14px; cursor:pointer; touch-action:manipulation; }
+  .fest-cover-btn{ position:absolute; right:14px; bottom:14px; z-index:3; }
+  .fest-menu-btn{ margin:6px auto 0; }
+  body.fest-greet .fest-cover-btn, body.fest-greet .fest-menu-btn{ display:inline-block; }
+  body.fest-cny .fest-cover-btn, body.fest-cny .fest-menu-btn{ color:#b8323a; background:#fff4ef; border-color:#f0d2c8; }
 </style>
 </head>
 <body>
-<!-- 聖誕裝飾（2026）：2027/1/6 後自動不顯示，之後連同 xmas 相關程式一起刪除 -->
-<script>if(new Date() < new Date(2027, 0, 7)) document.body.classList.add("xmas");</script>
-<div class="xmas-lights twinkle" aria-hidden="true"></div><div class="xmas-snowfall" aria-hidden="true"><i style="left:30%;font-size:19px;opacity:0.67;animation-duration:12.3s;animation-delay:-10.9s">❄</i><i style="left:80%;font-size:19px;opacity:0.48;animation-duration:9.1s;animation-delay:-15.1s">❄</i><i style="left:33%;font-size:18px;opacity:0.54;animation-duration:18.0s;animation-delay:-8.5s">❄</i><i style="left:70%;font-size:17px;opacity:0.61;animation-duration:16.7s;animation-delay:-4.2s">❄</i><i style="left:19%;font-size:18px;opacity:0.61;animation-duration:9.1s;animation-delay:-14.0s">❄</i><i style="left:20%;font-size:22px;opacity:0.83;animation-duration:9.4s;animation-delay:-14.0s">❄</i><i style="left:34%;font-size:17px;opacity:0.69;animation-duration:17.3s;animation-delay:-7.0s">❄</i><i style="left:54%;font-size:16px;opacity:0.74;animation-duration:14.2s;animation-delay:-17.4s">❄</i><i style="left:17%;font-size:15px;opacity:0.49;animation-duration:10.2s;animation-delay:-3.9s">❄</i><i style="left:86%;font-size:16px;opacity:0.76;animation-duration:16.7s;animation-delay:-7.6s">❄</i><i style="left:49%;font-size:19px;opacity:0.59;animation-duration:14.3s;animation-delay:-10.5s">❄</i><i style="left:43%;font-size:20px;opacity:0.82;animation-duration:9.3s;animation-delay:-5.0s">❄</i><i style="left:77%;font-size:20px;opacity:0.73;animation-duration:15.3s;animation-delay:-5.9s">❄</i><i style="left:69%;font-size:19px;opacity:0.68;animation-duration:15.4s;animation-delay:-3.8s">❄</i><i style="left:73%;font-size:14px;opacity:0.56;animation-duration:9.6s;animation-delay:-15.4s">❄</i><i style="left:61%;font-size:11px;opacity:0.59;animation-duration:9.6s;animation-delay:-16.1s">❄</i><i style="left:2%;font-size:14px;opacity:0.62;animation-duration:12.7s;animation-delay:-2.1s">❄</i><i style="left:77%;font-size:19px;opacity:0.75;animation-duration:12.4s;animation-delay:-10.6s">❄</i><i style="left:70%;font-size:14px;opacity:0.65;animation-duration:18.0s;animation-delay:-5.6s">❄</i><i style="left:9%;font-size:11px;opacity:0.69;animation-duration:9.3s;animation-delay:-3.6s">❄</i><i style="left:52%;font-size:14px;opacity:0.69;animation-duration:10.4s;animation-delay:-0.8s">❄</i><i style="left:43%;font-size:15px;opacity:0.59;animation-duration:10.2s;animation-delay:-15.5s">❄</i></div>
+<!-- ===== 節慶主題（v.115）：依裝置日期自動套用，節慶表在下面 ===== -->
+<script>
+window.FEST = (function(){
+  /* 祝福視窗只在指定的節慶出現（作者：視窗要特別指定才做） */
+  var GREET = {
+    xmas2026: { title:'聖誕祝福', sub:'Merry Christmas 🎄', btn:'🎄 聖誕祝福', video:'ZuMAdUGKRUY',
+                msg:'聖誕節也練習聽寫的大家辛苦了!\n祝大家聖誕快樂！', sign:'—— 伍祐恆' },
+    cny2027:  { title:'新年祝福', sub:'Happy Lunar New Year', btn:'🧧 新年祝福',
+                msg:'祝福各位新年快樂!\n聯招考試金榜題名!', sign:'—— 伍祐恆' }
+  };
+  /* 農曆節日的國曆日期（大年初一、端午、中秋）。元宵＝初一後第 14 天。年份用完前要補下一年。 */
+  var LUNAR = {
+    2027: { cny:'02-06', dw:'06-09', ma:'09-15' },
+    2028: { cny:'01-26', dw:'05-28', ma:'10-03' },
+    2029: { cny:'02-13', dw:'06-16', ma:'09-22' },
+    2030: { cny:'02-03', dw:'06-05', ma:'09-12' }
+  };
+  function day(y, md, add){ var p = md.split('-'); return new Date(y, +p[0] - 1, +p[1] + (add || 0)); }
+  var list = [];
+  function add(id, theme, y, md, a, b){ list.push({ id:id + y, theme:theme, from:day(y, md, a), to:day(y, md, b + 1), greet:GREET[id + y] || null }); }
+  for (var y = 2026; y <= 2031; y++){
+    add('ny', 'ny', y, '01-01', 0, 6);               // 新年快樂 1/1～1/7
+    add('halloween', 'halloween', y, '10-31', -3, 3); // 萬聖節 10/28～11/3
+    add('xmas', 'xmas', y, '12-20', 0, 10);           // 聖誕 12/20～12/30
+    var L = LUNAR[y];
+    if (L){
+      add('cny', 'cny', y, L.cny, -3, 9);             // 春節：除夕前兩天～初十
+      add('lantern', 'lantern', y, L.cny, 11, 17);    // 元宵（初一＋14）前後 3 天
+      add('duanwu', 'duanwu', y, L.dw, -3, 3);        // 端午前後 3 天
+      add('midautumn', 'midautumn', y, L.ma, -3, 3);  // 中秋前後 3 天
+    }
+  }
+  var now = new Date();
+  for (var i = 0; i < list.length; i++){
+    if (now >= list[i].from && now < list[i].to){
+      document.body.classList.add('fest-' + list[i].theme);
+      if (list[i].greet) document.body.classList.add('fest-greet');
+      return list[i];
+    }
+  }
+  return null;
+})();
+</script>
+<div class="fest-top" aria-hidden="true"></div><div class="fest-moon" aria-hidden="true"></div><div class="fest-fall" aria-hidden="true"><i style="left:41%;opacity:0.88;animation-duration:12.2s;animation-delay:-0.8s;scale:1.15"></i><i style="left:12%;opacity:0.65;animation-duration:9.5s;animation-delay:-8.6s;scale:0.72"></i><i style="left:55%;opacity:0.67;animation-duration:10.9s;animation-delay:-9.4s;scale:0.73"></i><i style="left:72%;opacity:0.55;animation-duration:10.8s;animation-delay:-10.7s;scale:1.22"></i><i style="left:73%;opacity:0.73;animation-duration:9.4s;animation-delay:-3.8s;scale:1.01"></i><i style="left:17%;opacity:0.62;animation-duration:10.2s;animation-delay:-2.0s;scale:0.87"></i><i style="left:87%;opacity:0.57;animation-duration:13.7s;animation-delay:-10.9s;scale:0.90"></i><i style="left:70%;opacity:0.78;animation-duration:13.5s;animation-delay:-10.5s;scale:0.97"></i><i style="left:68%;opacity:0.67;animation-duration:11.5s;animation-delay:-10.0s;scale:0.95"></i><i style="left:38%;opacity:0.60;animation-duration:10.4s;animation-delay:-13.3s;scale:0.75"></i><i style="left:38%;opacity:0.71;animation-duration:16.0s;animation-delay:-12.4s;scale:0.86"></i><i style="left:9%;opacity:0.55;animation-duration:12.3s;animation-delay:-12.9s;scale:0.78"></i><i style="left:62%;opacity:0.67;animation-duration:16.7s;animation-delay:-1.3s;scale:1.01"></i><i style="left:40%;opacity:0.64;animation-duration:11.8s;animation-delay:-8.4s;scale:1.14"></i><i style="left:8%;opacity:0.84;animation-duration:16.6s;animation-delay:-8.1s;scale:1.07"></i><i style="left:7%;opacity:0.79;animation-duration:11.5s;animation-delay:-9.8s;scale:1.07"></i><i style="left:57%;opacity:0.61;animation-duration:12.1s;animation-delay:-11.4s;scale:0.71"></i><i style="left:59%;opacity:0.64;animation-duration:13.9s;animation-delay:-8.4s;scale:0.82"></i><i style="left:36%;opacity:0.55;animation-duration:11.0s;animation-delay:-6.6s;scale:1.18"></i><i style="left:10%;opacity:0.57;animation-duration:12.2s;animation-delay:-4.7s;scale:0.78"></i><i style="left:55%;opacity:0.85;animation-duration:11.2s;animation-delay:-7.1s;scale:0.90"></i><i style="left:48%;opacity:0.88;animation-duration:10.2s;animation-delay:-3.0s;scale:0.83"></i></div>
 <div class="wrap">
   <!-- 封面頁 -->
   <div id="pageCover" class="page-view active">
@@ -510,12 +626,13 @@ window.addEventListener('appinstalled', function(){
         <span class="cover-note" style="bottom:9%; right:14%; font-size:50px;">♬</span>
         <span class="cover-note" style="top:40%; right:8%; font-size:40px;">♪</span>
       </div>
-      <button type="button" class="xmas-cover-btn" onclick="showXmas()">🎄 聖誕祝福</button>
+      <button type="button" class="fest-cover-btn" id="festCoverBtn" onclick="showFestGreet()"></button>
       <div class="cover-card">
         <div class="scan-bubble-wrap"><a class="scan-bubble" href="https://andywu1101.github.io/scanner/" target="_blank" rel="noopener"><span class="sb-name"><span class="sb-cam">📷 </span>伍線譜樂譜掃描</span><span class="sb-go">點擊查看 ▸</span></a></div>
         <div class="cover-clef">𝄞</div>
         <h1 class="cover-title">音樂聽力練習</h1>
         <div class="cover-sub">Ear Training</div>
+        <div class="fest-cover-text">HAPPY NEW YEAR~</div>
         <p class="cover-msg">這個工具永久免費，你可以自由使用，<br>也歡迎推薦給同學和老師。<br>如果它對你的教學或練習有幫助，<br>歡迎小額贊助支持後續開發與維護。</p>
         <button class="cover-start" onclick="showMenu()">開始練習 →</button>
         <div class="cover-foot">為音樂班、音樂系的學生與老師而做 🎵</div>
@@ -680,8 +797,8 @@ window.addEventListener('appinstalled', function(){
     <div class="report-wrap"><button type="button" class="report-btn" onclick="showBackup()">💾 導入及導出紀錄</button></div>
     <div class="report-wrap" style="margin-top:22px;"><a class="report-btn" href="https://forms.gle/EdacP17KLz1VBpyE8" target="_blank" rel="noopener">🐞 回報問題或建議</a></div>
     <div class="report-wrap" style="margin-top:10px;"><button type="button" class="report-btn" onclick="showDonate(); showPanel('Sponsors');">💛 贊助者名單</button></div>
-    <p class="app-version"><button type="button" class="ver-btn" id="appVersion" onclick="showChangelog()">音樂聽力練習 v.114　·　更新日誌 ▸</button></p>
-    <p style="text-align:center;margin:0"><button type="button" class="xmas-btn" onclick="showXmas()">🎄 聖誕祝福</button></p>
+    <p class="app-version"><button type="button" class="ver-btn" id="appVersion" onclick="showChangelog()">音樂聽力練習 v.115　·　更新日誌 ▸</button></p>
+    <p style="text-align:center;margin:0"><button type="button" class="fest-menu-btn" id="festMenuBtn" onclick="showFestGreet()"></button></p>
   </div>
 
   <!-- 錯題本總覽 -->
@@ -889,19 +1006,19 @@ window.addEventListener('appinstalled', function(){
 </div>
 
 <!-- 更新日誌彈窗 -->
-<div class="donate-modal" id="xmasModal" onclick="if(event.target===this) closeXmas()">
-  <div class="xmas-box">
-    <div class="xmas-top">
-      <div class="xmas-snow" aria-hidden="true"><i style="left:8%;animation-duration:6s">❄</i><i style="left:22%;animation-duration:8s;animation-delay:2s">❄</i><i style="left:40%;animation-duration:7s;animation-delay:1s">❄</i><i style="left:58%;animation-duration:9s;animation-delay:3s">❄</i><i style="left:74%;animation-duration:6.5s;animation-delay:.5s">❄</i><i style="left:90%;animation-duration:8.5s;animation-delay:2.5s">❄</i></div>
-      <svg class="xmas-holly" viewBox="0 0 64 34" aria-hidden="true"><path d="M30 18c-6-1-10-6-11-12 3 2 6 1 8-1 0 4 2 7 5 8-2 1-2 3-2 5z" fill="#3f9a5c"/><path d="M34 18c6-1 10-6 11-12-3 2-6 1-8-1 0 4-2 7-5 8 2 1 2 3 2 5z" fill="#4fb06c"/><circle cx="27" cy="22" r="4.5" fill="#d23b45"/><circle cx="37" cy="22" r="4.5" fill="#d23b45"/><circle cx="32" cy="27" r="4.5" fill="#e0474f"/></svg>
-      <h3>聖誕祝福</h3>
-      <div class="xmas-sub">Merry Christmas 🎄</div>
+<div class="donate-modal" id="festModal" onclick="if(event.target===this) closeFestGreet()">
+  <div class="greet-box" id="festBox">
+    <div class="greet-top">
+      <div class="greet-snow" aria-hidden="true"><i style="left:8%;animation-duration:6s">❄</i><i style="left:22%;animation-duration:8s;animation-delay:2s">❄</i><i style="left:40%;animation-duration:7s;animation-delay:1s">❄</i><i style="left:58%;animation-duration:9s;animation-delay:3s">❄</i><i style="left:74%;animation-duration:6.5s;animation-delay:.5s">❄</i><i style="left:90%;animation-duration:8.5s;animation-delay:2.5s">❄</i></div>
+      <span class="greet-icon" aria-hidden="true"></span>
+      <h3 id="festTitle"></h3>
+      <div class="greet-sub" id="festSub"></div>
     </div>
-    <div class="xmas-ribbon"></div>
-    <div class="xmas-video" id="xmasVideo"></div>
-    <p class="xmas-msg">聖誕節也練習聽寫的大家辛苦了!<br>祝大家聖誕快樂！</p>
-    <p class="xmas-sign">—— 伍祐恆</p>
-    <button class="xmas-close" onclick="closeXmas()">關閉</button>
+    <div class="greet-ribbon"></div>
+    <div class="greet-video" id="festVideo"></div>
+    <p class="greet-msg" id="festMsg"></p>
+    <p class="greet-sign" id="festSign"></p>
+    <button class="greet-close" onclick="closeFestGreet()">關閉</button>
   </div>
 </div>
 <div class="donate-modal" id="logModal" onclick="if(event.target===this) closeChangelog()">
@@ -1389,41 +1506,49 @@ function showPageId(id){
   document.getElementById(id).classList.add('active');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-function showMenu(){ showPageId('pageMenu'); updateHubBadge(); if(!maybeAutoXmas()) maybeAutoChangelog(); }   // 聖誕期間先跳聖誕祝福
+function showMenu(){ showPageId('pageMenu'); updateHubBadge(); if(!maybeAutoFestGreet()) maybeAutoChangelog(); }   // v.115：節慶祝福優先
 
-/* ===== 聖誕祝福（2026，作者）=====
-   版本不變（v.114），2027/1/6 當天結束後自動不顯示（裝置時間）；過了之後整段刪除即可：
-   這段 JS、CSS「聖誕演奏祝福／聖誕裝飾」兩段、body 開頭的燈串與雪花、封面與選單的「聖誕祝福」按鈕、#xmasModal。
-   第一次進選單自動跳一次；在封面或選單按過（看過）就不再自動跳。 */
-var XMAS_SEEN_KEY = 'earTrainer.xmas2026Seen';
-var XMAS_VIDEO = 'https://www.youtube-nocookie.com/embed/ZuMAdUGKRUY?rel=0&playsinline=1';
-function xmasOn(){ return document.body.classList.contains('xmas'); }
-function xmasMarkSeen(){ try { localStorage.setItem(XMAS_SEEN_KEY, '1'); } catch(e){} }
-function showXmas(){
-  if(!xmasOn()) return;
-  var v = document.getElementById('xmasVideo');
-  if(v && !v.firstChild){
+/* ===== 節慶祝福視窗（v.115）=====
+   節慶表在 <body> 開頭的 window.FEST；有 greet 的節慶才有按鈕與視窗。
+   第一次進選單自動跳一次；在封面或選單按過（看過）就不再自動跳。每個節慶分開記。 */
+function festGreet(){ return (window.FEST && FEST.greet) ? FEST.greet : null; }
+function festSeenKey(){ return 'earTrainer.festSeen.' + FEST.id; }
+function festMarkSeen(){ try { localStorage.setItem(festSeenKey(), '1'); } catch(e){} }
+(function(){
+  var g = festGreet(); if(!g) return;
+  ['festCoverBtn','festMenuBtn'].forEach(function(id){ var b = document.getElementById(id); if(b) b.textContent = g.btn; });
+})();
+function showFestGreet(){
+  var g = festGreet(); if(!g) return;
+  document.getElementById('festBox').setAttribute('data-fest', FEST.theme);
+  document.getElementById('festTitle').textContent = g.title;
+  document.getElementById('festSub').textContent = g.sub || '';
+  document.getElementById('festMsg').textContent = g.msg || '';
+  document.getElementById('festSign').textContent = g.sign || '';
+  var v = document.getElementById('festVideo');
+  if(g.video && !v.firstChild){
     var f = document.createElement('iframe');
-    f.src = XMAS_VIDEO; f.title = '聖誕祝福演奏';
+    f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(g.video) + '?rel=0&playsinline=1';
+    f.title = g.title;
     f.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
     f.setAttribute('allowfullscreen', '');
     v.appendChild(f);
   }
-  xmasMarkSeen();
-  document.getElementById('xmasModal').classList.add('open'); syncBodyLock();
+  festMarkSeen();
+  document.getElementById('festModal').classList.add('open'); syncBodyLock();
 }
-function closeXmas(){
-  var v = document.getElementById('xmasVideo'); if(v) v.innerHTML = '';   // 移除影片＝停止播放
-  document.getElementById('xmasModal').classList.remove('open'); syncBodyLock();
-  xmasMarkSeen();
+function closeFestGreet(){
+  var v = document.getElementById('festVideo'); if(v) v.innerHTML = '';   // 移除影片＝停止播放
+  document.getElementById('festModal').classList.remove('open'); syncBodyLock();
+  if(festGreet()) festMarkSeen();
 }
-/* 進選單時：沒看過就跳一次；這次跳了聖誕祝福，更新日誌（如果有）留到下次進選單 */
-function maybeAutoXmas(){
-  if(!xmasOn()) return false;
-  var seen = null; try { seen = localStorage.getItem(XMAS_SEEN_KEY); } catch(e){}
+/* 進選單時：節慶祝福沒看過就跳一次；這次跳了祝福，更新日誌（如果有）留到下次進選單 */
+function maybeAutoFestGreet(){
+  if(!festGreet()) return false;
+  var seen = null; try { seen = localStorage.getItem(festSeenKey()); } catch(e){}
   if(seen) return false;
   document.body.style.pointerEvents = 'none';
-  setTimeout(function(){ document.body.style.pointerEvents = ''; showXmas(); }, 400);
+  setTimeout(function(){ document.body.style.pointerEvents = ''; showFestGreet(); }, 400);
   return true;
 }
 
@@ -1431,9 +1556,11 @@ function maybeAutoXmas(){
    比對的是「日誌清單裡的最新版本」而不是 App 版號 ——
    這樣沒有列入日誌的小修版就不會打擾使用者。 */
 var CHANGELOG_SEEN_KEY = 'earTrainer.changelogSeen';
+/* v.115：日誌項目加 silent:true 代表不自動跳出（點「更新日誌」仍看得到）；比對用最後一筆不是 silent 的版本 */
+function changelogLatest(){ for(var i = CHANGELOG.length - 1; i >= 0; i--) if(!CHANGELOG[i].silent) return CHANGELOG[i].v; return ''; }
 function maybeAutoChangelog(){
   if(!window.CHANGELOG || !CHANGELOG.length) return;
-  var latest = CHANGELOG[CHANGELOG.length - 1].v;
+  var latest = changelogLatest();
   var seen = null;
   try { seen = localStorage.getItem(CHANGELOG_SEEN_KEY); } catch(e){}
   if(seen === latest) return;
@@ -1544,7 +1671,8 @@ window.CHANGELOG = [
   { v: 'v.111', items: ['新增「聖詠和聲」練習：聆聽巴哈聖詠風格的四部和聲，並在空格填寫低音與級數', '新增聖詠和聲錯題本，答錯的題目可以重播複習', '最佳化四部和聲的和聲進行，聲響更豐富', '四部和聲、聖詠和聲新增管風琴音色，可在設定頁切換', '!!贊助者版：聖詠和聲可匯出音檔與譜例', '!!音聽出考卷，新增聖詠和聲題', '!!贊助者版與音聽出考卷，新增譜例影片匯出的功能'] },
   { v: 'v.112', items: ['修正某些練習頁面進到下一頁或下一題時，譜例沒有回到最前面的問題', '最佳化音程、和絃題目的臨時記號寫法，避免出現非必要的臨時記號', '!!贊助者版、音聽出考卷：譜例影片導出新增跟隨游標，播放時會標示當下的拍點位置。', '!!音聽出考卷：聖詠和聲新增「和聲作業」作答卷樣式', '!!音聽出考卷：電腦版預覽考卷時，右邊的考卷設定與題目列表會保留，並新增縮放功能（符合寬度、整頁、自訂比例）。'] },
   { v: 'v.113', items: ['四部和聲 調整經過和絃出題比例', '四部和聲 最佳化I–vii°6–I6 的不同排列寫法', '修正四部和聲及聖詠和聲進行的一些錯誤'] },
-  { v: 'v.114', items: ['!!音聽出考卷 新增喇叭喚醒功能，可選擇開啟，避免使用藍牙喇叭閒置時進入待機狀態，而導致題目播放不完整'] }
+  { v: 'v.114', items: ['!!音聽出考卷 新增喇叭喚醒功能，可選擇開啟，避免使用藍牙喇叭閒置時進入待機狀態，而導致題目播放不完整'] },
+  { v: 'v.115', silent: true, items: ['新增不同佳節主題'] }
 ];
 
 function showChangelog(){
@@ -1584,7 +1712,7 @@ function closeChangelog(){
   var m=document.getElementById('logModal');
   /* v.105.4：日誌確實開著、被關閉時才記成已看過（Esc 在日誌沒開時也會呼叫這裡，不能記） */
   if(m && m.classList.contains('open') && window.CHANGELOG && CHANGELOG.length){
-    try { localStorage.setItem(CHANGELOG_SEEN_KEY, CHANGELOG[CHANGELOG.length - 1].v); } catch(e){}
+    try { localStorage.setItem(CHANGELOG_SEEN_KEY, changelogLatest()); } catch(e){}
   }
   if(m) m.classList.remove('open'); syncBodyLock();
 }
