@@ -457,9 +457,47 @@ window.addEventListener('appinstalled', function(){
   /* v.99.5：整個 App 不能選取文字——長按按鈕不會選到字、也不會跳出放大鏡與選單（像原生 App）；輸入框除外 */
   html, body{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   input, textarea, [contenteditable="true"]{ -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
+  /* 聖誕演奏祝福（2026，1/6 截止後自動不顯示；之後整段刪除） */
+  .xmas-box{ position:relative; background:#fffdf8; border-radius:18px; overflow:hidden; margin:auto; max-width:380px; width:100%; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.35); border:3px solid #b8323a; }
+  .xmas-top{ position:relative; background:linear-gradient(180deg,#1f5c3a,#174a2e); color:#fff; padding:22px 20px 18px; overflow:hidden; }
+  .xmas-top h3{ font-family:var(--font-display); font-size:24px; font-weight:600; margin:6px 0 0; color:#fbe6a2; letter-spacing:.02em; }
+  .xmas-top .xmas-sub{ font-size:13px; color:#d7eadc; margin-top:4px; }
+  .xmas-holly{ display:block; margin:0 auto; width:64px; height:34px; }
+  .xmas-snow{ position:absolute; inset:0; pointer-events:none; }
+  .xmas-snow i{ position:absolute; top:-10px; color:#fff; opacity:.8; font-style:normal; font-size:12px; animation:xmasFall linear infinite; }
+  @keyframes xmasFall{ to{ transform:translateY(130px) rotate(180deg); opacity:0; } }
+  @media (prefers-reduced-motion:reduce){ .xmas-snow i{ animation:none; } }
+  .xmas-ribbon{ height:8px; background:repeating-linear-gradient(45deg,#b8323a 0 10px,#fff 10px 20px); }
+  .xmas-video{ position:relative; width:min(100%, 260px); aspect-ratio:9/16; margin:18px auto 0; border-radius:12px; overflow:hidden; background:#111; box-shadow:0 6px 18px rgba(0,0,0,.25); }
+  @media (max-height:740px){ .xmas-video{ width:min(100%, 200px); } }
+  .xmas-video iframe{ position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .xmas-msg{ font-size:15.5px; line-height:1.8; color:var(--ink); margin:16px 22px 4px; }
+  .xmas-sign{ font-size:14px; color:#b8323a; font-weight:700; margin:0 22px 14px; text-align:right; }
+  .xmas-close{ font-family:var(--font-body); font-weight:700; font-size:15px; padding:10px 34px; margin:0 0 20px; border-radius:999px; background:#b8323a; color:#fff; border:none; cursor:pointer; touch-action:manipulation; }
+  .xmas-btn{ display:none; margin:6px auto 0; font-family:var(--font-body); font-size:14px; color:#1f5c3a; background:#eef6f0; border:1px solid #cfe3d5; border-radius:999px; padding:5px 14px; cursor:pointer; touch-action:manipulation; }
+  body.xmas .xmas-btn{ display:inline-block; }
+  /* 聖誕裝飾（body.xmas 時才出現；JS 依日期加上，2027/1/6 之後自動不加） */
+  .xmas-snowfall{ display:none; position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; }
+  body.xmas .xmas-snowfall{ display:block; }
+  .xmas-snowfall i{ position:absolute; top:-24px; font-style:normal; color:#9fbcd1; text-shadow:0 0 2px #fff; animation:xmasDrift linear infinite; }
+  @keyframes xmasDrift{ 0%{ transform:translate(0,0) rotate(0); } 50%{ transform:translate(18px,55vh) rotate(160deg); } 100%{ transform:translate(-6px,110vh) rotate(320deg); } }
+  .xmas-lights{ display:none; position:absolute; left:0; right:0; top:-5px; height:30px; pointer-events:none; z-index:2;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='30'%3E%3Cpath d='M0 4 Q30 16 60 4 T120 4' fill='none' stroke='%23395a43' stroke-width='1.6'/%3E%3Cg%3E%3Crect x='13' y='8' width='4' height='4' fill='%23395a43'/%3E%3Cellipse cx='15' cy='17' rx='4' ry='6' fill='%23d23b45'/%3E%3Crect x='43' y='10' width='4' height='4' fill='%23395a43'/%3E%3Cellipse cx='45' cy='19' rx='4' ry='6' fill='%23e8b53a'/%3E%3Crect x='73' y='8' width='4' height='4' fill='%23395a43'/%3E%3Cellipse cx='75' cy='17' rx='4' ry='6' fill='%233f9a5c'/%3E%3Crect x='103' y='10' width='4' height='4' fill='%23395a43'/%3E%3Cellipse cx='105' cy='19' rx='4' ry='6' fill='%233b7bd2'/%3E%3C/g%3E%3C/svg%3E") repeat-x; }
+  body.xmas .xmas-lights{ display:block; }
+  .xmas-lights.twinkle{ animation:xmasTwinkle 2.4s ease-in-out infinite alternate; }
+  @keyframes xmasTwinkle{ from{ filter:brightness(1); } to{ filter:brightness(1.35) saturate(1.2); } }
+  body.xmas .cover-clef{ position:relative; display:inline-block; }
+  body.xmas .cover-clef::after{ content:''; position:absolute; width:.6em; height:.5em; top:-.19em; left:.02em; transform:rotate(6deg); transform-origin:40% 80%;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 38'%3E%3Cpath d='M6 30 C10 14 22 4 34 6 C40 7 42 14 40 20 L34 30 Z' fill='%23d23b45'/%3E%3Crect x='3' y='27' width='31' height='8' rx='4' fill='%23fff' stroke='%23e6e1d6'/%3E%3Ccircle cx='40' cy='22' r='5' fill='%23fff' stroke='%23e6e1d6'/%3E%3C/svg%3E") no-repeat center/contain; }
+  .xmas-cover-btn{ display:none; position:absolute; right:14px; bottom:14px; z-index:3; font-family:var(--font-body); font-size:14px; color:#1f5c3a; background:#eef6f0; border:1px solid #cfe3d5; border-radius:999px; padding:5px 14px; cursor:pointer; touch-action:manipulation; }
+  body.xmas .xmas-cover-btn{ display:inline-block; }
+  @media (prefers-reduced-motion:reduce){ .xmas-snowfall{ display:none!important; } .xmas-lights.twinkle{ animation:none; } }
 </style>
 </head>
 <body>
+<!-- 聖誕裝飾（2026）：2027/1/6 後自動不顯示，之後連同 xmas 相關程式一起刪除 -->
+<script>if(new Date() < new Date(2027, 0, 7)) document.body.classList.add("xmas");</script>
+<div class="xmas-lights twinkle" aria-hidden="true"></div><div class="xmas-snowfall" aria-hidden="true"><i style="left:30%;font-size:19px;opacity:0.67;animation-duration:12.3s;animation-delay:-10.9s">❄</i><i style="left:80%;font-size:19px;opacity:0.48;animation-duration:9.1s;animation-delay:-15.1s">❄</i><i style="left:33%;font-size:18px;opacity:0.54;animation-duration:18.0s;animation-delay:-8.5s">❄</i><i style="left:70%;font-size:17px;opacity:0.61;animation-duration:16.7s;animation-delay:-4.2s">❄</i><i style="left:19%;font-size:18px;opacity:0.61;animation-duration:9.1s;animation-delay:-14.0s">❄</i><i style="left:20%;font-size:22px;opacity:0.83;animation-duration:9.4s;animation-delay:-14.0s">❄</i><i style="left:34%;font-size:17px;opacity:0.69;animation-duration:17.3s;animation-delay:-7.0s">❄</i><i style="left:54%;font-size:16px;opacity:0.74;animation-duration:14.2s;animation-delay:-17.4s">❄</i><i style="left:17%;font-size:15px;opacity:0.49;animation-duration:10.2s;animation-delay:-3.9s">❄</i><i style="left:86%;font-size:16px;opacity:0.76;animation-duration:16.7s;animation-delay:-7.6s">❄</i><i style="left:49%;font-size:19px;opacity:0.59;animation-duration:14.3s;animation-delay:-10.5s">❄</i><i style="left:43%;font-size:20px;opacity:0.82;animation-duration:9.3s;animation-delay:-5.0s">❄</i><i style="left:77%;font-size:20px;opacity:0.73;animation-duration:15.3s;animation-delay:-5.9s">❄</i><i style="left:69%;font-size:19px;opacity:0.68;animation-duration:15.4s;animation-delay:-3.8s">❄</i><i style="left:73%;font-size:14px;opacity:0.56;animation-duration:9.6s;animation-delay:-15.4s">❄</i><i style="left:61%;font-size:11px;opacity:0.59;animation-duration:9.6s;animation-delay:-16.1s">❄</i><i style="left:2%;font-size:14px;opacity:0.62;animation-duration:12.7s;animation-delay:-2.1s">❄</i><i style="left:77%;font-size:19px;opacity:0.75;animation-duration:12.4s;animation-delay:-10.6s">❄</i><i style="left:70%;font-size:14px;opacity:0.65;animation-duration:18.0s;animation-delay:-5.6s">❄</i><i style="left:9%;font-size:11px;opacity:0.69;animation-duration:9.3s;animation-delay:-3.6s">❄</i><i style="left:52%;font-size:14px;opacity:0.69;animation-duration:10.4s;animation-delay:-0.8s">❄</i><i style="left:43%;font-size:15px;opacity:0.59;animation-duration:10.2s;animation-delay:-15.5s">❄</i></div>
 <div class="wrap">
   <!-- 封面頁 -->
   <div id="pageCover" class="page-view active">
@@ -472,6 +510,7 @@ window.addEventListener('appinstalled', function(){
         <span class="cover-note" style="bottom:9%; right:14%; font-size:50px;">♬</span>
         <span class="cover-note" style="top:40%; right:8%; font-size:40px;">♪</span>
       </div>
+      <button type="button" class="xmas-cover-btn" onclick="showXmas()">🎄 聖誕祝福</button>
       <div class="cover-card">
         <div class="scan-bubble-wrap"><a class="scan-bubble" href="https://andywu1101.github.io/scanner/" target="_blank" rel="noopener"><span class="sb-name"><span class="sb-cam">📷 </span>伍線譜樂譜掃描</span><span class="sb-go">點擊查看 ▸</span></a></div>
         <div class="cover-clef">𝄞</div>
@@ -642,6 +681,7 @@ window.addEventListener('appinstalled', function(){
     <div class="report-wrap" style="margin-top:22px;"><a class="report-btn" href="https://forms.gle/EdacP17KLz1VBpyE8" target="_blank" rel="noopener">🐞 回報問題或建議</a></div>
     <div class="report-wrap" style="margin-top:10px;"><button type="button" class="report-btn" onclick="showDonate(); showPanel('Sponsors');">💛 贊助者名單</button></div>
     <p class="app-version"><button type="button" class="ver-btn" id="appVersion" onclick="showChangelog()">音樂聽力練習 v.114　·　更新日誌 ▸</button></p>
+    <p style="text-align:center;margin:0"><button type="button" class="xmas-btn" onclick="showXmas()">🎄 聖誕祝福</button></p>
   </div>
 
   <!-- 錯題本總覽 -->
@@ -849,6 +889,21 @@ window.addEventListener('appinstalled', function(){
 </div>
 
 <!-- 更新日誌彈窗 -->
+<div class="donate-modal" id="xmasModal" onclick="if(event.target===this) closeXmas()">
+  <div class="xmas-box">
+    <div class="xmas-top">
+      <div class="xmas-snow" aria-hidden="true"><i style="left:8%;animation-duration:6s">❄</i><i style="left:22%;animation-duration:8s;animation-delay:2s">❄</i><i style="left:40%;animation-duration:7s;animation-delay:1s">❄</i><i style="left:58%;animation-duration:9s;animation-delay:3s">❄</i><i style="left:74%;animation-duration:6.5s;animation-delay:.5s">❄</i><i style="left:90%;animation-duration:8.5s;animation-delay:2.5s">❄</i></div>
+      <svg class="xmas-holly" viewBox="0 0 64 34" aria-hidden="true"><path d="M30 18c-6-1-10-6-11-12 3 2 6 1 8-1 0 4 2 7 5 8-2 1-2 3-2 5z" fill="#3f9a5c"/><path d="M34 18c6-1 10-6 11-12-3 2-6 1-8-1 0 4-2 7-5 8 2 1 2 3 2 5z" fill="#4fb06c"/><circle cx="27" cy="22" r="4.5" fill="#d23b45"/><circle cx="37" cy="22" r="4.5" fill="#d23b45"/><circle cx="32" cy="27" r="4.5" fill="#e0474f"/></svg>
+      <h3>聖誕祝福</h3>
+      <div class="xmas-sub">Merry Christmas 🎄</div>
+    </div>
+    <div class="xmas-ribbon"></div>
+    <div class="xmas-video" id="xmasVideo"></div>
+    <p class="xmas-msg">聖誕節也練習聽寫的大家辛苦了!<br>祝大家聖誕快樂！</p>
+    <p class="xmas-sign">—— 伍祐恆</p>
+    <button class="xmas-close" onclick="closeXmas()">關閉</button>
+  </div>
+</div>
 <div class="donate-modal" id="logModal" onclick="if(event.target===this) closeChangelog()">
   <div class="donate-box">
     <div class="dico">📝</div>
@@ -1334,7 +1389,43 @@ function showPageId(id){
   document.getElementById(id).classList.add('active');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-function showMenu(){ showPageId('pageMenu'); updateHubBadge(); maybeAutoChangelog(); }
+function showMenu(){ showPageId('pageMenu'); updateHubBadge(); if(!maybeAutoXmas()) maybeAutoChangelog(); }   // 聖誕期間先跳聖誕祝福
+
+/* ===== 聖誕祝福（2026，作者）=====
+   版本不變（v.114），2027/1/6 當天結束後自動不顯示（裝置時間）；過了之後整段刪除即可：
+   這段 JS、CSS「聖誕演奏祝福／聖誕裝飾」兩段、body 開頭的燈串與雪花、封面與選單的「聖誕祝福」按鈕、#xmasModal。
+   第一次進選單自動跳一次；在封面或選單按過（看過）就不再自動跳。 */
+var XMAS_SEEN_KEY = 'earTrainer.xmas2026Seen';
+var XMAS_VIDEO = 'https://www.youtube-nocookie.com/embed/ZuMAdUGKRUY?rel=0&playsinline=1';
+function xmasOn(){ return document.body.classList.contains('xmas'); }
+function xmasMarkSeen(){ try { localStorage.setItem(XMAS_SEEN_KEY, '1'); } catch(e){} }
+function showXmas(){
+  if(!xmasOn()) return;
+  var v = document.getElementById('xmasVideo');
+  if(v && !v.firstChild){
+    var f = document.createElement('iframe');
+    f.src = XMAS_VIDEO; f.title = '聖誕祝福演奏';
+    f.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+    f.setAttribute('allowfullscreen', '');
+    v.appendChild(f);
+  }
+  xmasMarkSeen();
+  document.getElementById('xmasModal').classList.add('open'); syncBodyLock();
+}
+function closeXmas(){
+  var v = document.getElementById('xmasVideo'); if(v) v.innerHTML = '';   // 移除影片＝停止播放
+  document.getElementById('xmasModal').classList.remove('open'); syncBodyLock();
+  xmasMarkSeen();
+}
+/* 進選單時：沒看過就跳一次；這次跳了聖誕祝福，更新日誌（如果有）留到下次進選單 */
+function maybeAutoXmas(){
+  if(!xmasOn()) return false;
+  var seen = null; try { seen = localStorage.getItem(XMAS_SEEN_KEY); } catch(e){}
+  if(seen) return false;
+  document.body.style.pointerEvents = 'none';
+  setTimeout(function(){ document.body.style.pointerEvents = ''; showXmas(); }, 400);
+  return true;
+}
 
 /* 版本更新後，第一次從封面進入選單時自動跳出一次更新日誌。
    比對的是「日誌清單裡的最新版本」而不是 App 版號 ——
