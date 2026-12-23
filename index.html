@@ -1510,7 +1510,7 @@ function showMenu(){ showPageId('pageMenu'); updateHubBadge(); if(!maybeAutoFest
 
 /* ===== 節慶祝福視窗（v.115）=====
    節慶表在 <body> 開頭的 window.FEST；有 greet 的節慶才有按鈕與視窗。
-   第一次進選單自動跳一次；在封面或選單按過（看過）就不再自動跳。每個節慶分開記。 */
+   第一次進選單自動跳一次；按「關閉」或點外面關掉後才算看過，之後不再自動跳。每個節慶分開記。 */
 function festGreet(){ return (window.FEST && FEST.greet) ? FEST.greet : null; }
 function festSeenKey(){ return 'earTrainer.festSeen.' + FEST.id; }
 function festMarkSeen(){ try { localStorage.setItem(festSeenKey(), '1'); } catch(e){} }
@@ -1534,7 +1534,7 @@ function showFestGreet(){
     f.setAttribute('allowfullscreen', '');
     v.appendChild(f);
   }
-  festMarkSeen();
+  /* v.115.3：不在跳出時記「已看過」，改成關閉時才記（見 closeFestGreet）；網頁被刷新時下次進選單會再跳 */
   document.getElementById('festModal').classList.add('open'); syncBodyLock();
 }
 function closeFestGreet(){
