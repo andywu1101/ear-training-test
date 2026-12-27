@@ -359,6 +359,125 @@
       openCard(n, replaceId, '編輯：');
     }, function () { editWin = null; if (!replaceId || c.id !== replaceId) openCard(c, replaceId); });
   }
+
+  /* ===== v.116 浮動鍵盤（電腦版編輯譜例，作者 2026-12-28）=====
+     練習頁開始編輯時呼叫 __makerKeys.open(練習頁 window)：把練習頁下方的鍵盤區（分頁、節奏鍵／音高鍵）和 ⌒、⌫ 複製到外框的浮動視窗，
+     可以在整個畫面上拖動（標題列）、右下角拖曳調整大小、縮成一條；位置與大小記在 localStorage。
+     視窗裡的按鈕是「鏡像」：點下去照同樣的位置找到練習頁裡真正的按鈕按它；練習頁的鍵盤一有變化（灰掉、切分頁、標示）就重新複製。
+     練習頁那邊加上 body.maker-floatkeys：原本的鍵盤移到畫面外、譜例區佔滿高度。手機版（body.m）不浮動，維持上下分層。 */
+  var KEYS_BOX = 'earTrainer.maker.keysBox';
+  var kw = { el: null, host: null, root: null, w: null, obs: null, srcs: [], css: '', t: null };
+  function kwBuild() {
+    if (kw.el) return;
+    var el = document.createElement('div'); el.id = 'keysWin'; el.className = 'keys-win';
+    el.innerHTML = '<div class="kw-head" id="kwHead"><span class="kw-title">⌨ 鍵盤</span><span class="kw-tip">拖曳這裡移動・右下角調整大小</span>' +
+      '<button type="button" class="kw-btn" id="kwMin" title="縮小／展開">－</button></div><div class="kw-body" id="kwBody"></div>';
+    document.body.appendChild(el);
+    kw.el = el; kw.host = el.querySelector('#kwBody'); kw.root = kw.host.attachShadow({ mode: 'open' });
+    /* 拖動 */
+    var head = el.querySelector('#kwHead'), drag = null;
+    head.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('.kw-btn')) return;
+      var r = el.getBoundingClientRect(); drag = { dx: e.clientX - r.left, dy: e.clientY - r.top }; head.setPointerCapture(e.pointerId); e.preventDefault();
+    });
+    head.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var x = Math.max(0, Math.min(window.innerWidth - 80, e.clientX - drag.dx)), y = Math.max(0, Math.min(window.innerHeight - 36, e.clientY - drag.dy));
+      el.style.left = x + 'px'; el.style.top = y + 'px';
+    });
+    head.addEventListener('pointerup', function () { if (drag) { drag = null; kwSave(); } });
+    el.querySelector('#kwMin').onclick = function () { el.classList.toggle('min'); this.textContent = el.classList.contains('min') ? '＋' : '－'; kwSave(); };
+    if (window.ResizeObserver) new ResizeObserver(function () { if (kw.w && !el.classList.contains('min')) kwSave(); }).observe(el);
+    /* 鏡像按鈕的點擊 → 練習頁的同一個按鈕 */
+    kw.root.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      var tgt = e.composedPath()[0];
+      for (var i = 0; i < kw.srcs.length; i++) {
+        var m = kw.srcs[i].mirror; if (!m || !m.contains(tgt)) continue;
+        var path = [], n = tgt;
+        while (n && n !== m) { path.unshift(Array.prototype.indexOf.call(n.parentNode.children, n)); n = n.parentNode; }
+        var s = kw.srcs[i].src; path.forEach(function (k) { if (s) s = s.children[k]; });
+        if (s) s.click();
+        return;
+      }
+    }, true);
+  }
+  function kwSave() {
+    if (!kw.el) return;
+    var r = kw.el.getBoundingClientRect();
+    try { localStorage.setItem(KEYS_BOX, JSON.stringify({ x: r.left, y: r.top, w: kw.el.classList.contains('min') ? (kwBoxLoad() || {}).w : r.width, h: kw.el.classList.contains('min') ? (kwBoxLoad() || {}).h : r.height, min: kw.el.classList.contains('min') })); } catch (e) {}
+  }
+  function kwBoxLoad() { try { return JSON.parse(localStorage.getItem(KEYS_BOX) || 'null'); } catch (e) { return null; } }
+  function kwPlace(w) {
+    var b = kwBoxLoad(), el = kw.el, W = (b && b.w) || 560, H = (b && b.h) || 330;
+    var x, y;
+    if (b && b.x != null) { x = b.x; y = b.y; }
+    else {   // 第一次：放在左邊出題區的右下角
+      var fr = w.frameElement ? w.frameElement.getBoundingClientRect() : { right: window.innerWidth / 2, bottom: window.innerHeight };
+      x = fr.right - W - 16; y = fr.bottom - H - 16;
+    }
+    W = Math.min(W, window.innerWidth - 20); H = Math.min(H, window.innerHeight - 20);
+    x = Math.max(0, Math.min(window.innerWidth - 120, x)); y = Math.max(0, Math.min(window.innerHeight - 40, y));
+    el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.width = W + 'px'; el.style.height = H + 'px';
+    el.classList.toggle('min', !!(b && b.min)); el.querySelector('#kwMin').textContent = (b && b.min) ? '＋' : '－';
+  }
+  function kwCss(w) {
+    var out = [];
+    Array.prototype.forEach.call(w.document.styleSheets, function (sh) {
+      try { Array.prototype.forEach.call(sh.cssRules, function (r) { out.push(r.cssText); }); } catch (e) {}
+    });
+    var bs = w.getComputedStyle(w.document.body);
+    return out.join('\n').replace(/:root\b/g, ':host') +
+      '\n:host{display:block;font-family:' + bs.fontFamily + ';color:' + bs.color + ';font-size:' + bs.fontSize + '}' +
+      '\n.practice-bottom-scroll{overflow:visible!important;padding:6px 4px 10px!important;background:transparent!important;flex:none!important}' +
+      '\n.kw-acts{display:flex;gap:8px;justify-content:center;margin:2px 0 8px}.kw-acts:empty{display:none}';
+  }
+  function kwRender() {
+    if (!kw.w) return;
+    var scroll = kw.host.scrollTop;
+    kw.root.innerHTML = '';
+    var st = document.createElement('style'); st.textContent = kw.css; kw.root.appendChild(st);
+    var acts = document.createElement('div'); acts.className = 'kw-acts'; kw.root.appendChild(acts);
+    kw.srcs.forEach(function (o) {
+      var c = document.importNode(o.src, true);
+      [c].concat(Array.prototype.slice.call(c.querySelectorAll('*'))).forEach(function (n) {
+        Array.prototype.slice.call(n.attributes).forEach(function (a) { if (/^on/i.test(a.name)) n.removeAttribute(a.name); });
+      });
+      o.mirror = c;
+      (o.act ? acts : kw.root).appendChild(c);
+    });
+    kw.host.scrollTop = scroll;
+  }
+  function kwSchedule() { if (kw.t) return; kw.t = setTimeout(function () { kw.t = null; kwRender(); }, 25); }
+  window.__makerKeys = {
+    open: function (w) {
+      editWin = w;
+      if (isM()) return;
+      kwBuild();
+      kw.w = w;
+      w.document.body.classList.add('maker-floatkeys');
+      var d = w.document;
+      kw.srcs = [];
+      ['-tieBtn', '-backspaceBtn'].forEach(function (suf) { var b = d.querySelector('[id$="' + suf + '"]'); if (b) kw.srcs.push({ src: b, act: true }); });
+      var main = d.querySelector('.practice-bottom-scroll'); if (main) kw.srcs.push({ src: main, act: false });
+      kw.css = kwCss(w);
+      if (kw.obs) kw.obs.disconnect();
+      kw.obs = new MutationObserver(kwSchedule);
+      kw.srcs.forEach(function (o) { kw.obs.observe(o.src, { subtree: true, childList: true, attributes: true, characterData: true }); });
+      kwPlace(w);
+      kw.el.style.display = 'flex';
+      kwRender();
+    },
+    close: function (w) {
+      if (kw.w && kw.w === w) {
+        if (kw.obs) kw.obs.disconnect(); kw.obs = null;
+        try { w.document.body.classList.remove('maker-floatkeys'); } catch (e) {}
+        kw.w = null; kw.srcs = []; if (kw.root) kw.root.innerHTML = '';
+        if (kw.el) kw.el.style.display = 'none';
+      }
+      if (editWin === w) editWin = null;
+    }
+  };
   $('cardEdit').onclick = function () { var c = card.cand, r = card.replaceId; startEdit(c, r); };
   $('cardPlay').onclick = async function () {
     var c = card.cand;

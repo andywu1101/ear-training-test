@@ -849,6 +849,8 @@ function showPage(pageId) {
 
   /* 拍界：第 i 拍與第 i+1 拍之間。連結線可以跨小節線，所以只要不是最後一拍就成立。
      （小節末拍的連結線＝跨小節，判定時由 compareBars 另外檢查，見下方說明。） */
+  /* v.116 出考卷編輯譜例分行：譜例框裡實際可畫的寬度（扣掉左右內距；捲軸的位置用 scrollbar-gutter 固定預留，clientWidth 已經不含捲軸） */
+  function mkInnerW(el) { const cs = getComputedStyle(el); return el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 4; }
   function isInnerBoundary(i, beatsPerBar, totalBeats) {
     return i >= 0 && i < totalBeats - 1;
   }
@@ -1160,7 +1162,7 @@ function showPage(pageId) {
       let perLine = cfg.barsCount, rows = 1, ROWH = 225, wrapW = 0;
       if (interactive && outerContainer && document.body.classList.contains('maker-editing')) {
         if (innerWrapper) innerWrapper.style.minWidth = '';
-        const availW = Math.max(340, outerContainer.clientWidth - 14);
+        const availW = Math.max(200, mkInnerW(outerContainer));
         const pl = Math.max(1, Math.floor((availW - 90 - keyW) / minMeasureWidth));
         if (pl < cfg.barsCount) { rows = Math.ceil(cfg.barsCount / pl); perLine = Math.ceil(cfg.barsCount / rows); wrapW = availW; }
       }
@@ -3242,6 +3244,7 @@ function showPage(pageId) {
     mkEditBarInit(); document.getElementById('mkEditMsg').textContent = '';
     document.body.classList.add('maker-editing');
     m.renderKeypad(); showPage('tp-practice'); m.switchTab('rhythm');
+    try{ if(parent !== window && parent.__makerKeys) parent.__makerKeys.open(window); }catch(e){}   // v.116 電腦版：鍵盤改成外框的浮動視窗
     window.__mkSyncPlay(); try{ window.focus(); }catch(e){}
     setTimeout(() => m.updateUI(), 150);
   }
@@ -3258,6 +3261,7 @@ function showPage(pageId) {
     }
     MK_EDIT_KEEP.forEach(k => { m[k] = e.keep[k]; }); m.selectedPatterns = e.keep.selectedPatterns;
     window.tpStopAll();
+    try{ if(parent !== window && parent.__makerKeys) parent.__makerKeys.close(window); }catch(e){}
     mkEdit = null; document.body.classList.remove('maker-editing');
     showPage('tp-settings');
     if(silent) return;
@@ -3446,7 +3450,7 @@ function showPage(pageId) {
     const st2 = document.createElement('style'); st2.textContent = '.mk-editbar{display:none;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;margin:0 0 8px;background:#fff7ec;border:1px solid #e8c79a;border-radius:10px}body.maker-editing .mk-editbar{display:flex}.mk-edit-title{font-weight:700;color:#8a4b00}.mk-edit-msg{flex:1;min-width:120px;color:#a6493b;font-size:13px}.mk-blank-row{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin:12px 0 0}.mk-blank-row select{padding:6px 8px;border-radius:8px;border:1px solid var(--panel-border,#ccc)}.mk-blank-btn{padding:10px 18px;border-radius:999px;border:1px solid var(--accent,#2f4a6d);background:#fff;color:var(--accent,#2f4a6d);font-weight:700;cursor:pointer}body.maker-editing .top-bar-practice,body.maker-editing #tuningABtn,body.maker-editing #tp-submitBtn,body.maker-editing #tp-playBtn-both,body.maker-editing #tp-playBtn-top,body.maker-editing #tp-playBtn-bot{display:none!important}'; document.head.appendChild(st2);
     mkBlankInit();
     mkBarsInit('tp-barsSelect');
-    const st3 = document.createElement('style'); st3.textContent = '.mk-bars{display:inline-flex;align-items:center;gap:4px}.mk-bars input{width:58px;padding:6px;border-radius:8px;border:1px solid var(--panel-border,#ccc);font-size:15px;text-align:center}.mk-bars-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--panel-border,#ccc);background:#fff;cursor:pointer}.mk-bars-unit{font-size:13px;color:var(--ink-soft,#666)}body.maker-editing #staffContainerOuter{display:block;max-height:560px;overflow-y:auto;overflow-x:auto}'; document.head.appendChild(st3);
+    const st3 = document.createElement('style'); st3.textContent = '.mk-bars{display:inline-flex;align-items:center;gap:4px}.mk-bars input{width:58px;padding:6px;border-radius:8px;border:1px solid var(--panel-border,#ccc);font-size:15px;text-align:center}.mk-bars-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--panel-border,#ccc);background:#fff;cursor:pointer}.mk-bars-unit{font-size:13px;color:var(--ink-soft,#666)}body.maker-editing #staffContainerOuter{display:block;max-height:min(560px,45vh);overflow-y:auto;overflow-x:auto;scrollbar-gutter:stable}body.maker-floatkeys .practice-bottom-scroll{position:fixed!important;left:-10000px!important;top:0;width:640px;height:auto!important;max-height:none!important;overflow:visible!important}body.maker-floatkeys [id$=-tieBtn],body.maker-floatkeys [id$=-backspaceBtn]{position:absolute!important;left:-10000px!important}body.maker-floatkeys .practice-top-fixed{flex:1 1 auto!important;display:flex!important;flex-direction:column;min-height:0;border-bottom:0}body.maker-floatkeys #staffContainerOuter{flex:1 1 auto;min-height:0;max-height:none!important}'; document.head.appendChild(st3);
   }
 
   window.tpModule = tpModule;
