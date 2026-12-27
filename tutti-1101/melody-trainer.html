@@ -2038,6 +2038,11 @@ function showPage(pageId) {
         const opt = { events: this.tonalEvents(), bpb: this.beatsPerBar, bars: this.barsCount, clef: this.clef,
           level: level, range: this.keyRange, mode: this.keyMode, repeat: this.repeatOK, tries: 150, deadline: t0 + budget, pickup: !!this.pickup8 };
         if (long) opt.reroll = (q, s0, n) => { this.rerollBeats(s0, s0 + n * this.beatsPerBar); return this.tonalEvents(); };
+        if (long) opt.copyRhythm = (a, b, n) => {   // v.116 曲式：反覆句的前兩小節照抄來源句的節奏（範圍內的連結線也抄，最後一拍不連出去）
+          const seq = this.questionSeq, tie = this.questionTie;
+          for (let i = 0; i < n; i++) { seq[b + i] = seq[a + i]; tie[b + i] = i < n - 1 ? !!tie[a + i] : false; }
+          return this.tonalEvents();
+        };
         const r = TonalEngine.generate(opt);
         if (r) { this.questionPitch = r.pitches; this.qKey = r.key; this._tonalDetail = r; return true; }
         if (Date.now() - t0 > budget) break;   // 排不出來就不要讓學生等太久（之後改用 Lv.1）

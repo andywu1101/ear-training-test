@@ -108,7 +108,8 @@
   /* half＝半終止（v.116 長題目的中間句，作者 2026-12-28）：最後一段是 V（不加七音），前一段是下屬（ii、IV，可換成 V/V、拿坡里、增六），不用終止六四 */
   /* pickup（v.116 弱起，作者 2026-12-28）：第 0 小節是弱起小節（前面空的部分沒有音）。弱起拍用屬和絃或主和絃（隨機），第一小節第一拍一定是主和絃：
      V＝第 0 小節一整段 V、第一小節第一段 I；I＝主和絃從弱起一直延續到第一小節第一段。 */
-  function makeHarmony(mode, total, bpb, level, tail, soft, half, pickup) {
+  /* afterTonic（v.116 曲式）：這一段接在主和絃後面（反覆句照抄的前兩小節結束在 I），第一個和絃不用主和絃 */
+  function makeHarmony(mode, total, bpb, level, tail, soft, half, pickup, afterTonic) {
     var prevFree = function (b) { for (var x = Math.ceil(b - 1e-9) - 1; x >= 0; x--) if (!soft[x]) return x; return -1; };
     var vBeat = prevFree(tail), c64Beat = vBeat >= 0 ? prevFree(vBeat) : -1;
     var useCad64 = !half && chance(0.3) && c64Beat >= 1, pkV = false;
@@ -147,10 +148,10 @@
     if (useCad64) R[n - 3] = 'c64';
     var head = 0;
     if (pkV) { if (n < 4 || (useCad64 && n < 5)) return null; R[0] = 4; R[1] = 0; head = 2; }   // 弱起拍 V → 第一小節 I
-    else if (n >= 3 && !(useCad64 && n === 3)) { R[0] = 0; head = 1; }
+    else if (n >= 3 && !(useCad64 && n === 3) && !afterTonic) { R[0] = 0; head = 1; }
     var fillEnd = useCad64 ? n - 4 : n - 3;
     for (var i = head; i <= fillEnd; i++) {
-      var prev = R[i - 1], prev2 = R[i - 2];
+      var prev = i ? R[i - 1] : 0, prev2 = R[i - 2];
       var cands = NEXT[mode][prev].filter(function (c) { return c !== prev && c !== prev2; });
       if (i === fillEnd) {
         var f = cands.filter(function (c) { return useCad64 ? (c === 1 || c === 3) : (NEXT[mode][c].indexOf(toEnd) >= 0 && c !== 6 && c !== toEnd); });
@@ -333,6 +334,7 @@
   function phrasePlan(bars) { var n = Math.floor(bars / 4), out = []; for (var i = 0; i < n - 1; i++) out.push(4); out.push(bars - 4 * (n - 1)); return out; }
   function joinOK(pa, pb, mode, keyT, prevLeap, isBass) {
     var ld = Math.abs(pb.d - pa.d), ds = midiOf(pb) - midiOf(pa);
+    if (pa.kt != null && ds === 0 && norm(midiOf(pa)) === norm(pa.kt + 11)) return false;   // 上一段的導音
     if (isBass) { if (!(intervalOK(pa, pb) || (ld === 7 && Math.abs(ds) === 12))) return false; }
     else { if (!intervalOK(pa, pb) || ld > 4) return false; }
     /* prevLeap＝上一句最後一步（有號的音級差）：三度以上跳進之後，上方級進（二度內）、低音級進或往回走 */
@@ -361,10 +363,11 @@
     if (Math.abs(pm) < 3) return true;
     return isBass ? (Math.abs(mv) <= 1 || Math.sign(mv) === -Math.sign(pm)) : Math.abs(mv) <= 2;
   }
-  function endOf(r) { var P = r.P, n = P.length; return { p: P[n - 1], leap: n >= 2 ? P[n - 1].d - P[n - 2].d : 0 }; }
+  /* kt＝這一段的主音（v.116 曲式：下一段換調時，上一段的導音照它自己的調檢查——不可以同音重複） */
+  function endOf(r, kt) { var P = r.P, n = P.length, p = P[n - 1]; if (kt != null) p = Object.assign({}, p, { kt: kt }); return { p: p, leap: n >= 2 ? P[n - 1].d - P[n - 2].d : 0 }; }
   function halfTail(gs) { var g = gs[gs.length - 1]; return g.first ? g.beat : (g.covers.length ? g.covers[0] : g.beat); }
   /* 一句（tries 次）：回傳 { res（pack 的結果）, end（每個聲部最後一個音）} */
-  function phraseOnce(two, key, sub, bars, last, prev, opt, deadline, pickup) {
+  function phraseOnce(two, key, sub, bars, last, prev, opt, deadline, pickup, pre, nextChk) {
     var level = opt.level || 1, bpb = opt.bpb, total = bars * bpb, repeat = opt.repeat !== false;
     var gs = sub.map(buildGroups);
     if (gs.some(function (g) { return !g.length; })) return null;
@@ -373,38 +376,76 @@
       var strict = tries < TRIES * 0.5;   // 難度要求：先照規定，排不出來後半放寬
       var TL = last ? decideTail(gs[0], two ? gs[1] : null) : { tail: two ? Math.max(halfTail(gs[0]), halfTail(gs[1])) : halfTail(gs[0]), split: false };
       if (!TL) return null;
-      var H = makeHarmony(key.mode, total, bpb, level, TL.tail, soft, !last, !!pickup);
+      var H = makeHarmony(key.mode, total, bpb, level, TL.tail, soft, !last, !!pickup, !!pre && /^(I|i)7?$/.test(pre.lastChord));
       if (!H) continue;
+      if (pre && H.chords[0].name === pre.lastChord) continue;   // 反覆句：接在照抄的前兩小節後面，不可以同一個和絃
       if (strict && level === 2 && !H.lv2) continue;
       var extT = { half: !last, prev: prev ? prev[0].p : null, prevLeap: prev ? prev[0].leap : false };
       if (!two) {
-        var r = tryGenerate(key, H, gs[0], opt.clef, level, repeat, null, 0, deadline, extT);
+        var r = tryGenerate(key, H, gs[0], opt.clef, level, repeat, null, pre ? pre.aug2 : 0, deadline, extT);
         if (!r) continue;
         if (strict && level === 2 && r.chrom < 1) continue;
         if (strict && level >= 3 && !r.lv3Note) continue;
         if (prev && !(joinOK(prev[0].p, r.P[0], key.mode, harmonyInfo(key, H).keyT, prev[0].leap, false) && afterJoin(prev[0].p, r.P, false))) continue;
-        return { res: pack(key, H, [{ groups: gs[0], r: r, n: sub[0].length }], tries, TL.split, function (out) { return { pitches: out[0].pitches, detail: out[0].detail }; }), end: [endOf(r)] };
+        var kt1 = harmonyInfo(key, H).keyT;
+        if (nextChk && strict && !nextChk([endOf(r, kt1)], [r.P], gs)) continue;   // 下一句是反覆句：結尾要接得上它照抄的開頭
+        return { res: pack(key, H, [{ groups: gs[0], r: r, n: sub[0].length }], tries, TL.split, function (out) { return { pitches: out[0].pitches, detail: out[0].detail }; }), end: [endOf(r, kt1)], P: [r.P], gs: gs };
       }
       var extB = { half: !last, prev: prev ? prev[1].p : null, prevLeap: prev ? prev[1].leap : false };
       for (var bt = 0; bt < 6 && Date.now() < deadline; bt++) {
         var B = bassLine(key, H, gs[1], level, repeat, extB);
         if (!B) continue;
+        if (pre && pre.aug2 && B.aug2) continue;   // 一句裡最多一個增二度（前兩小節已經有）
         var keyT = harmonyInfo(key, H).keyT;
         if (prev && !(joinOK(prev[1].p, B.P[0], key.mode, keyT, prev[1].leap, true) && afterJoin(prev[1].p, B.P, true))) continue;
         var cp = counterpoint(key, H, gs[0], gs[1], B.P);
-        var r2 = tryGenerate(key, H, gs[0], 'treble', level, repeat, cp, B.aug2, deadline, extT);
+        var r2 = tryGenerate(key, H, gs[0], 'treble', level, repeat, cp, B.aug2 + (pre ? pre.aug2 : 0), deadline, extT);
         if (!r2) continue;
         if (strict && level === 2 && r2.chrom + B.chrom < 1) continue;
         if (strict && level >= 3 && !(r2.lv3Note || B.lv3Note)) continue;
         if (prev && !(joinOK(prev[0].p, r2.P[0], key.mode, keyT, prev[0].leap, false) && afterJoin(prev[0].p, r2.P, false) && crossPair(prev[0].p, prev[1].p, r2.P[0], B.P[0]))) continue;
+        if (nextChk && strict && !nextChk([endOf(r2, keyT), endOf(B, keyT)], [r2.P, B.P], gs)) continue;
         return { res: pack(key, H, [{ groups: gs[0], r: r2, n: sub[0].length }, { groups: gs[1], r: B, n: sub[1].length }], tries, TL.split, function (out) {
           return { top: out[0].pitches, bottom: out[1].pitches, detail: { top: out[0].detail, bottom: out[1].detail } };
-        }), end: [endOf(r2), endOf(B)] };
+        }), end: [endOf(r2, keyT), endOf(B, keyT)], P: [r2.P, B.P], gs: gs };
       }
     }
     return null;
   }
-  /* opt.reroll(q, startBeat, bars)：某一句排不出來時，請練習頁重抽那一句的節奏，回傳新的整條 events（兩聲部 { top, bottom }）；
+  /* ===== 曲式（v.116 第三批第 5 步，作者 2026-12-28）=====
+     句子的角色：A＝新的句子；R＝反覆（前兩小節照抄來源句的節奏與音，後面重新寫）。
+     2 句 a a′；3 句 a b a′；4 句 a a′ b a′ 或 a b a′ b′；5 句以上 a a′ ＋中間（新句、成對的 c c′）＋最後回到 a′。
+     終止：A 半終止；不在最後的 R 正格終止（樂段）；最後一句一定回到原調正格終止。
+     轉調：不在最後、也不是別句來源的句子（第 1 句除外）一半機率轉到近系調（大調→屬調、關係小調；小調→關係大調、屬小調），
+     在新調正格終止；連續兩句轉調時留在同一個調；最後一句一定回原調。反覆句轉調時前兩小節仍是原調（照抄），後面在新調終止。
+     需要練習頁的 opt.copyRhythm(來源拍, 目的拍, 拍數)：把節奏（含連結線）照抄過去並回傳新的整條 events；沒有就全部當新句子。 */
+  function formPlan(P, canCopy) {
+    var F = [];
+    for (var i = 0; i < P; i++) F.push({ kind: 'A', src: -1 });
+    if (!canCopy || P < 2) return F;
+    var R = function (i, src) { F[i] = { kind: 'R', src: src }; };
+    if (P === 2) R(1, 0);
+    else if (P === 3) R(2, 0);
+    else if (P === 4) { if (chance(0.5)) { R(1, 0); R(3, 0); } else { R(2, 0); R(3, 1); } }
+    else {
+      R(1, 0); R(P - 1, 0);
+      var i = 2, M = P - 3;
+      if (M % 2) i++;                 // 單獨的新句子
+      for (; i + 1 <= P - 2; i += 2) R(i + 1, i);   // 成對 c c′
+    }
+    return F;
+  }
+  function relatedKey(key) {
+    var LI = LET.indexOf(key.L), tpc = norm(PC[key.L] + key.a);
+    var cand = key.mode === 'major' ? [[4, 7, 'major'], [5, 9, 'minor']] : [[2, 3, 'major'], [4, 7, 'minor']];
+    var out = [];
+    cand.forEach(function (c) {
+      var L = LET[(LI + c[0]) % 7], pc = norm(tpc + c[1]);
+      KEYS.forEach(function (k) { if (k.L === L && k.mode === c[2] && norm(PC[k.L] + k.a) === pc) out.push(k); });
+    });
+    return out.length ? pick(out) : null;
+  }
+  /* opt.reroll(q, startBeat, bars)：某一句排不出來時，請練習頁重抽那一句（反覆句只重抽後半）的節奏，回傳新的整條 events（兩聲部 { top, bottom }）；
      結果的 res.rerolled＝true 表示節奏改過，練習頁要用改過的節奏（它自己記著）。 */
   function generateLong(opt, two) {
     var bpb = opt.bpb, plan = opt.pickup ? phrasePlan(opt.bars - 1) : phrasePlan(opt.bars);
@@ -412,6 +453,15 @@
     var key = opt.key || pick(keyPool(opt.range || 'all', opt.mode || 'both'));
     var deadline = Math.min(opt.deadline || Infinity, Date.now() + 25000);
     var lists = two ? [opt.top || [], opt.bottom || []] : [opt.events || []];
+    var F = formPlan(plan.length, !!opt.copyRhythm && !opt.noForm), isSrc = {};
+    F.forEach(function (f) { if (f.kind === 'R') isSrc[f.src] = 1; });
+    F.forEach(function (f, i) {
+      var lastQ = i === F.length - 1;
+      f.key = key; f.cad = (lastQ || f.kind === 'R') ? 'pac' : 'half';
+      if (!lastQ && i > 0 && !isSrc[i] && !(f.kind === 'R' && f.src === 0 && F.length <= 3) && chance(0.5)) {
+        var k2 = F[i - 1].key !== key ? F[i - 1].key : relatedKey(key); if (k2) { f.key = k2; f.cad = 'pac'; }   // 連續兩句轉調：留在同一個調
+      }
+    });
     /* 切句：每句的音（位置改成從句首算）；句首的音不可以是連結線的延續 */
     var makeCuts = function (lists) {
       var cuts = [], b0 = 0;
@@ -431,12 +481,111 @@
     };
     var cuts = makeCuts(lists);
     if (!cuts) return null;
+    var srcOff = function (q) { return (F[q].src === 0 && opt.pickup) ? 1 : 0; };   // 弱起：來源從第一個完整小節抄
+    /* 反覆句的前兩小節：照抄來源句的音（每個起音群組對到來源同一個位置的音）。回傳 { units, end, P } 或 null */
+    var prefixOf = function (q) {
+      var src = parts[F[q].src], so = srcOff(q) * bpb, lim = 2 * bpb, sc = cuts[F[q].src], dc = cuts[q];
+      var res = { pitches: [], detail: [], labels: [], segs: [], tries: 0, split: false }, Ps = [], subs = [], offs = [], aug2 = 0;
+      var sres = src.res, keyS = src.unitKey;
+      for (var v = 0; v < dc.sub.length; v++) {
+        var dEv = dc.sub[v].filter(function (e) { return e.pos < lim - EPS; });
+        var sEvIdx = [], sAll = sc.sub[v];
+        sAll.forEach(function (e, i) { if (e.pos >= so - EPS && e.pos < so + lim - EPS) sEvIdx.push(i); });
+        if (dEv.length !== sEvIdx.length || !dEv.length) return null;
+        for (var j = 0; j < dEv.length; j++) if (Math.abs(dEv[j].pos - (sAll[sEvIdx[j]].pos - so)) > EPS || (j > 0 && !!dEv[j].tied !== !!sAll[sEvIdx[j]].tied)) return null;
+        var sP = src.P[v], sG = src.gs[v], gOf = function (ei) { for (var g = 0; g < sG.length; g++) if (sG[g].members.indexOf(ei) >= 0) return g; return -1; };
+        var dG = buildGroups(dEv), P = dG.map(function (g) { return sP[gOf(sEvIdx[g.members[0]])]; });
+        if (P.some(function (x) { return !x; })) return null;
+        for (var w = 0; w + 1 < P.length; w++) if (isAug2(P[w], P[w + 1])) aug2++;
+        var sPit = two ? (v ? sres.bottom : sres.top) : sres.pitches;
+        var pit = dEv.map(function (e, j) { return Object.assign({}, sPit[sEvIdx[j]]); });
+        var sDet = two ? (v ? sres.detail.bottom : sres.detail.top) : sres.detail;
+        var det = dG.map(function (g, gi) { var y = Object.assign({}, sDet[gOf(sEvIdx[g.members[0]])]);
+          y.pos = g.pos; y.end = g.end; y.beat = g.beat; y.members = g.members; y.covers = (y.covers || []).map(function (c) { return { beat: c.beat - so, pcs: c.pcs }; }).filter(function (c) { return c.beat < lim - EPS; }); return y; });
+        if (two) { if (v) { res.bottom = pit; res.detail.bottom = det; } else { res.top = pit; res.detail = { top: det }; } }
+        else { res.pitches = pit; res.detail = det; }
+        Ps.push(P); subs.push(dEv); offs.push(dc.offs[v]);
+      }
+      if (two) res.detail.bottom = res.detail.bottom || [];
+      sres.segs.forEach(function (g) { if (g.end > so + EPS && g.start < so + lim - EPS) { var y = Object.assign({}, g); y.start = Math.max(0, y.start - so); y.end = Math.min(y.end - so, lim); res.segs.push(y); } });
+      res.labels = res.segs.map(function (g) { return { beat: g.start, name: g.name }; });   // 來源的和絃從前面延續過來時，切齊在開頭
+      if (!res.segs.length || res.segs[0].start > EPS) return null;   // 第一拍要有和絃（來源在這裡有換和絃）
+      return { res: res, P: Ps, end: Ps.map(function (P) { return endOf({ P: P }, norm(PC[keyS.L] + keyS.a)); }), aug2: aug2, lastChord: res.segs[res.segs.length - 1].name, unitKey: keyS, offs: offs, subs: subs };
+    };
+    /* 後半：從第 2 小節開始的音（位置從後半開頭算）；開頭不可以是連結線的延續 */
+    var suffixSub = function (q) {
+      var lim = 2 * bpb, out = [], offs = [];
+      for (var v = 0; v < cuts[q].sub.length; v++) {
+        var L = [], first = -1;
+        cuts[q].sub[v].forEach(function (e, i) { if (e.pos >= lim - EPS) { if (first < 0) first = i; L.push({ pos: e.pos - lim, end: e.end - lim, tied: e.tied }); } });
+        if (!L.length || L[0].tied) return null;
+        out.push(L); offs.push(cuts[q].offs[v] + first);
+      }
+      return { sub: out, offs: offs };
+    };
+    /* 來源句（P、gs）在 so 位置開始的頭兩個起音群組的音：第一個是蓋到 so 的那一個 */
+    var headOf = function (P, gs, so) {
+      var g0 = -1; for (var g = 0; g < gs.length; g++) if (gs[g].pos <= so + EPS) g0 = g;
+      if (g0 < 0) return null;
+      return P.slice(g0, g0 + 2);
+    };
+    var nextChkFor = function (q) {   // 第 q 句排好後，下一句是反覆句時檢查接不接得上（來源已經排好，或來源就是第 q 句）
+      var n = q + 1; if (n >= F.length || F[n].kind !== 'R') return null;
+      var src = F[n].src, so = srcOff(n) * bpb;
+      return function (end, Ps, gs) {
+        var heads = [];
+        for (var v = 0; v < end.length; v++) {
+          var h = src === q ? headOf(Ps[v], gs[v], so) : (parts[src] && parts[src].P ? headOf(parts[src].P[v], parts[src].gs[v], so) : null);
+          if (!h) return true;   // 算不出來就交給後面
+          heads.push(h);
+        }
+        for (var w = 0; w < end.length; w++) if (!(joinOK(end[w].p, heads[w][0], key.mode, norm(PC[key.L] + key.a), end[w].leap, w === 1) && afterJoin(end[w].p, heads[w], w === 1))) return false;
+        return end.length < 2 || crossPair(end[0].p, end[1].p, heads[0][0], heads[1][0]);
+      };
+    };
+    var joinPre = function (prev, pf, k) {
+      var keyT = norm(PC[k.L] + k.a);
+      for (var v = 0; v < pf.P.length; v++) if (!(joinOK(prev[v].p, pf.P[v][0], k.mode, keyT, prev[v].leap, v === 1) && afterJoin(prev[v].p, pf.P[v], v === 1))) return false;
+      return pf.P.length < 2 || crossPair(prev[0].p, prev[1].p, pf.P[0][0], pf.P[1][0]);
+    };
     /* 一句排不出來：先重抽這一句的節奏；還是不行就退回上一句重排（上一句的結尾換了，這一句才接得上） */
-    var tries = 0, rerolled = false, parts = [], q = 0, fails = {};
+    var tries = 0, rerolled = false, parts = [], q = 0, fails = {}, copied = {};
     while (q < cuts.length && Date.now() < deadline) {
-      var prev = q ? parts[q - 1].end : null, got = null;
+      var prev = q ? parts[q - 1].end : null, got = null, f = F[q], lastQ = q === cuts.length - 1;
+      var toA = function (x) { var g = F[x]; g.kind = 'A'; if (g.key === key && x < cuts.length - 1) g.cad = 'half'; };
+      if (f.kind === 'R') {
+        if (copied[q] !== parts[f.src]) {   // 來源（重）排過 → 重新照抄節奏
+          var nl0 = opt.copyRhythm(cuts[f.src].start + srcOff(q) * bpb, cuts[q].start, 2 * bpb);
+          var nc0 = nl0 ? makeCuts(two ? [nl0.top, nl0.bottom] : [nl0]) : null;
+          if (!nc0) { f.kind = 'A'; if (f.key === key && !lastQ) f.cad = 'half'; continue; }
+          cuts = nc0; rerolled = true; copied[q] = parts[f.src];
+        }
+        var pf = prefixOf(q);
+        if (!pf) { f.kind = 'A'; if (f.key === key && !lastQ) f.cad = 'half'; continue; }
+        if (prev && !joinPre(prev, pf, key)) { toA(q); continue; }   // 上一句的結尾接不上照抄的開頭：這一句改成新句子
+        var sfx = null;
+        for (var a2 = 0; a2 < 4 && !sfx && Date.now() < deadline; a2++) {
+          var ss = suffixSub(q);
+          if (ss) sfx = phraseOnce(two, f.key, ss.sub, cuts[q].bars - 2, f.cad === 'pac', pf.end, opt, deadline, false, pf, nextChkFor(q));
+          if (!sfx && opt.reroll && a2 % 2 === 1) {
+            var nl2 = opt.reroll(q, cuts[q].start + 2 * bpb, cuts[q].bars - 2);
+            var nc2 = nl2 ? makeCuts(two ? [nl2.top, nl2.bottom] : [nl2]) : null;
+            if (nc2) { cuts = nc2; rerolled = true; }
+          }
+          if (!opt.reroll && a2 >= 2) break;
+        }
+        if (sfx) {
+          var ss2 = suffixSub(q);
+          tries += sfx.res.tries;
+          parts[q] = { units: [{ res: pf.res, start: cuts[q].start, offs: pf.offs, key: pf.unitKey, bars: 2, cad: null },
+                               { res: sfx.res, start: cuts[q].start + 2 * bpb, offs: ss2.offs, key: f.key, bars: cuts[q].bars - 2, cad: f.cad }],
+                       end: sfx.end, P: null, gs: null, unitKey: f.key, res: null };
+          parts.length = q + 1; q++; continue;
+        }
+        toA(q); continue;   // 後半排不出來（前兩小節是固定的，退回上一句也沒用）：這一句改成新句子
+      }
       for (var a = 0; a < 8 && !got && Date.now() < deadline; a++) {
-        got = phraseOnce(two, key, cuts[q].sub, cuts[q].bars, q === cuts.length - 1, prev, opt, deadline, q === 0 && !!opt.pickup);
+        got = phraseOnce(two, f.key, cuts[q].sub, cuts[q].bars, f.cad === 'pac', prev, opt, deadline, q === 0 && !!opt.pickup, null, nextChkFor(q));
         if (!got && opt.reroll && a % 2 === 1) {   // 同一個節奏試兩次都不行 → 重抽這一句的節奏
           var nl = opt.reroll(q, cuts[q].start, cuts[q].bars);
           var nc = nl ? makeCuts(two ? [nl.top, nl.bottom] : [nl]) : null;
@@ -444,28 +593,39 @@
         }
         if (!opt.reroll && a >= 2) break;
       }
-      if (got) { tries += got.res.tries; parts[q] = got; parts.length = q + 1; q++; continue; }
+      if (got) {
+        tries += got.res.tries;
+        got.unitKey = f.key;
+        got.units = [{ res: got.res, start: cuts[q].start, offs: cuts[q].offs, key: f.key, bars: cuts[q].bars, cad: f.cad, pk: q === 0 && !!opt.pickup }];
+        parts[q] = got; parts.length = q + 1; q++; continue;
+      }
       fails[q] = (fails[q] || 0) + 1;
       if (G.__longDebug) G.__longDebug.push(q);
       q = Math.max(0, q - 1); parts.length = q;
     }
-    if (q >= cuts.length) { var res = mergeParts(parts, cuts, two, key, tries); res.rerolled = rerolled; return res; }
+    if (q >= cuts.length) {
+      var res = mergeParts(parts, cuts, two, key, tries); res.rerolled = rerolled;
+      res.phrases = cuts.map(function (c, i) { return { start: c.start, bars: c.bars, form: F[i].kind, src: F[i].src, key: F[i].key, cad: F[i].cad }; });
+      return res;
+    }
     return null;
   }
-  /* 把每一句的結果接起來：位置加回句首、members 加回音的序號 */
+  /* 把每一段（unit：一句，或反覆句的前兩小節／後半）的結果接起來：位置加回段首、members 加回音的序號 */
   function mergeParts(parts, cuts, two, key, tries) {
     var shiftDet = function (d, s0, off) { return d.map(function (x) { var y = Object.assign({}, x);
       y.pos += s0; y.end += s0; y.beat += s0; y.covers = x.covers.map(function (c) { return { beat: c.beat + s0, pcs: c.pcs }; });
       y.members = x.members.map(function (m) { return m + off; }); return y; }); };
-    var res = { key: key, keyName: keyName(key), tries: tries, split: parts[parts.length - 1].res.split, labels: [], segs: [], phrases: cuts.map(function (c) { return { start: c.start, bars: c.bars }; }) };
+    var units = []; parts.forEach(function (pt) { units = units.concat(pt.units); });
+    var res = { key: key, keyName: keyName(key), tries: tries, split: units[units.length - 1].res.split, labels: [], segs: [],
+      units: units.map(function (u) { return { start: u.start, bars: u.bars, key: u.key, cad: u.cad, pk: !!u.pk }; }) };
     if (two) { res.top = []; res.bottom = []; res.detail = { top: [], bottom: [] }; } else { res.pitches = []; res.detail = []; }
-    parts.forEach(function (pt, i) {
-      var r = pt.res, s0 = cuts[i].start;
+    units.forEach(function (u) {
+      var r = u.res, s0 = u.start;
       if (two) {
         res.top = res.top.concat(r.top); res.bottom = res.bottom.concat(r.bottom);
-        res.detail.top = res.detail.top.concat(shiftDet(r.detail.top, s0, cuts[i].offs[0]));
-        res.detail.bottom = res.detail.bottom.concat(shiftDet(r.detail.bottom, s0, cuts[i].offs[1]));
-      } else { res.pitches = res.pitches.concat(r.pitches); res.detail = res.detail.concat(shiftDet(r.detail, s0, cuts[i].offs[0])); }
+        res.detail.top = res.detail.top.concat(shiftDet(r.detail.top, s0, u.offs[0]));
+        res.detail.bottom = res.detail.bottom.concat(shiftDet(r.detail.bottom, s0, u.offs[1]));
+      } else { res.pitches = res.pitches.concat(r.pitches); res.detail = res.detail.concat(shiftDet(r.detail, s0, u.offs[0])); }
       r.labels.forEach(function (l) { res.labels.push({ beat: l.beat + s0, name: l.name }); });
       r.segs.forEach(function (g) { var y = Object.assign({}, g); y.start += s0; y.end += s0; res.segs.push(y); });
     });

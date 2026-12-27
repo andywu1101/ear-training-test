@@ -56,5 +56,5 @@ function copyText(e, text){
   }catch(_){ _fallbackCopy(text); done(); }
 }
 document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ closeDonate(); closeAuthor(); closeGoldInfo(); } });
-function startMaker(){ document.getElementById('coverPage').classList.add('off'); }
+function startMaker(){ document.getElementById('coverPage').classList.add('off'); if(window.__makerMaybeLog) window.__makerMaybeLog(); }   // v.116：版本更新後第一次進入，跳出音聽出考卷的更新日誌
 function showCover(){ var c=document.getElementById('coverPage'); c.classList.remove('off'); c.scrollTop=0; }

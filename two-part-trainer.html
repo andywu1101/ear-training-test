@@ -2203,6 +2203,11 @@ function showPage(pageId) {
             this.rerollSeq(sT, tT, a, b); this.rerollSeq(sB, tB, a, b);
             return { top: this.tonalEventsOf(sT, tT), bottom: this.tonalEventsOf(sB, tB) };
           };
+          if (long) opt.copyRhythm = (a, b, n) => {   // v.116 曲式：反覆句的前兩小節照抄來源句兩個聲部的節奏（範圍內的連結線也抄，最後一拍不連出去）
+            const tT = this.questionTie.top, tB = this.questionTie.bottom;
+            for (let i = 0; i < n; i++) { sT[b + i] = sT[a + i]; sB[b + i] = sB[a + i]; tT[b + i] = i < n - 1 ? !!tT[a + i] : false; tB[b + i] = i < n - 1 ? !!tB[a + i] : false; }
+            return { top: this.tonalEventsOf(sT, tT), bottom: this.tonalEventsOf(sB, tB) };
+          };
           const r = TonalEngine.generate2(opt);
           if (r) {
             this.questionSeq.top = sT; this.questionSeq.bottom = sB;

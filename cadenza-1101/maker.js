@@ -389,6 +389,53 @@
     }, function () { editWin = null; if (!replaceId || c.id !== replaceId) openCard(c, replaceId); });
   }
 
+  /* ===== 音聽出考卷的更新日誌（v.116 起獨立，作者 2026-12-28）=====
+     按「出題工具 vN」打開；版本更新後第一次進入會自動跳出一次（記在 earTrainer.maker.logSeen）。
+     新增：在最上面加一筆 { v: 'v11（App v.1xx）', items: [...] }，並把 index.html 的「出題工具 vN」一起改。 */
+  var MAKER_LOG_VER = 'v11';
+  var MAKER_LOG = [
+    { v: 'v11（App v.116）', items: [
+      '新增「編輯譜例」與「空白題目」（節奏、單旋律、兩聲部），可修改題目或自己打譜出題，並可隨時復原成剛出題的樣子',
+      '編輯譜例支援電腦鍵盤操作（方向鍵移動與調整半音、直接輸入音名、Ctrl／⌘＋方向鍵換八度）、編輯中播放，以及可自由拖動與調整大小的浮動鍵盤',
+      '編輯譜例可單顆輸入八分音符、十六分音符',
+      '新增「填空」出題，可逐拍選擇題目給的與要學生填寫的部分，並可用「考題預覽」查看作答卷的樣子',
+      '新增「首音提示」，作答卷的第一個音以虛線符頭標示',
+      '小節數最多可設定 64 小節，長題目依樂句出題（中間樂句半終止、結尾正格終止），一題超過一頁時自動跨頁排版',
+      '長題目（8 小節以上）的單旋律、兩聲部加入曲式：樂句反覆與近系轉調，更像一首完整的樂曲',
+      '單旋律、兩聲部新增弱起拍，最後一小節自動配合縮短',
+      '新增獨立的更新日誌（點畫面右上角的「出題工具」版號即可查看；手機版在「設定與匯出」頁最下方）'
+    ] },
+    { v: 'App v.114', items: ['新增喇叭喚醒功能，可選擇開啟，避免使用藍牙喇叭閒置時進入待機狀態，而導致題目播放不完整'] },
+    { v: 'App v.112', items: [
+      '譜例影片新增跟隨游標，播放時會標示當下的拍點位置',
+      '聖詠和聲新增「和聲作業」作答卷樣式',
+      '電腦版預覽考卷時，右邊的考卷設定與題目列表會保留，並新增縮放功能（符合寬度、整頁、自訂比例）',
+      '四部和聲、聖詠和聲可自訂換行；匯出的檔名使用考卷標題'
+    ] },
+    { v: 'App v.111', items: ['新增聖詠和聲題', '四部和聲、聖詠和聲每題可選擇鋼琴或管風琴音色', '新增譜例影片匯出功能'] },
+    { v: 'App v.110', items: ['新增「我的考卷」：存檔、複製、改名，並可匯入、匯出檔案', '單旋律、兩聲部、找錯音每題可選擇鋼琴或長笛／低音管音色'] },
+    { v: 'App v.109', items: ['新增四部和聲「和聲作業」模式，作答卷僅顯示第一個和絃與數字低音'] },
+    { v: 'App v.108', items: [
+      '全新登場！贊助者專屬工具「音聽出考卷」：音程、和絃、節奏、單旋律、兩聲部、找錯音、音堆、四部和聲一鍵出考卷',
+      '作答卷與解答同一個版面，可匯出 PDF 與 mp3，可套用模板（考大學檔、考高中檔、自訂模板）並設定配分',
+      '支援手機操作，可加入主畫面當作 App 使用'
+    ] }
+  ];
+  function showMakerLog() {
+    var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+    $('logBody').innerHTML = MAKER_LOG.map(function (g) {
+      return '<div class="log-ver">' + esc(g.v) + '</div><ul>' + g.items.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>';
+    }).join('');
+    $('logMask').classList.add('on');
+    try { localStorage.setItem('earTrainer.maker.logSeen', MAKER_LOG_VER); } catch (e) {}
+  }
+  $('logClose').onclick = function () { $('logMask').classList.remove('on'); };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-log]'), function (b) { b.onclick = showMakerLog; });
+  window.__makerMaybeLog = function () {
+    var seen = null; try { seen = localStorage.getItem('earTrainer.maker.logSeen'); } catch (e) {}
+    if (seen !== MAKER_LOG_VER) setTimeout(showMakerLog, 400);
+  };
+
   /* ===== v.116 浮動鍵盤（電腦版編輯譜例，作者 2026-12-28）=====
      練習頁開始編輯時呼叫 __makerKeys.open(練習頁 window)：把練習頁下方的鍵盤區（分頁、節奏鍵／音高鍵）和 ⌒、⌫ 複製到外框的浮動視窗，
      可以在整個畫面上拖動（標題列）、右下角拖曳調整大小、縮成一條；位置與大小記在 localStorage。
@@ -425,8 +472,11 @@
         var m = kw.srcs[i].mirror; if (!m || !m.contains(tgt)) continue;
         var path = [], n = tgt;
         while (n && n !== m) { path.unshift(Array.prototype.indexOf.call(n.parentNode.children, n)); n = n.parentNode; }
-        var s = kw.srcs[i].src; path.forEach(function (k) { if (s) s = s.children[k]; });
-        if (s) s.click();
+        /* 照同樣的位置找到練習頁裡的元素；點到按鈕裡的節奏圖（SVG）時往上找到真正的按鈕再按（SVG 元素不能 .click()） */
+        var s = kw.srcs[i].src;
+        for (var q = 0; q < path.length; q++) { var nx = s.children[path[q]]; if (!nx) break; s = nx; }
+        while (s && s !== kw.srcs[i].src.parentNode && typeof s.click !== 'function') s = s.parentNode;
+        if (s && typeof s.click === 'function') s.click();
         return;
       }
     }, true);
@@ -446,9 +496,9 @@
       x = fr.right - W - 16; y = fr.bottom - H - 16;
     }
     W = Math.min(W, window.innerWidth - 20); H = Math.min(H, window.innerHeight - 20);
-    x = Math.max(0, Math.min(window.innerWidth - 120, x)); y = Math.max(0, Math.min(window.innerHeight - 40, y));
+    x = Math.max(0, Math.min(window.innerWidth - W - 4, x)); y = Math.max(0, Math.min(window.innerHeight - H - 4, y));   // 整個視窗都在畫面內
     el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.width = W + 'px'; el.style.height = H + 'px';
-    el.classList.toggle('min', !!(b && b.min)); el.querySelector('#kwMin').textContent = (b && b.min) ? '＋' : '－';
+    el.classList.remove('min'); el.querySelector('#kwMin').textContent = '－';   // 每次開始編輯都展開（縮成一條只在這次編輯中有效）
   }
   function kwCss(w) {
     var out = [];
