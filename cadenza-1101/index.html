@@ -297,6 +297,7 @@
   .card{ background:var(--panel); border-radius:16px; padding:18px 20px; width:min(860px, 94vw); max-height:92vh; overflow:auto; box-shadow:0 10px 40px rgba(0,0,0,.25); }
   .card h3{ margin:0 0 10px; font-size:16px; }
   .card .pv-box{ background:#fff; border:1px solid var(--hairline); border-radius:10px; padding:10px 14px; font-family:var(--paper-font); overflow:auto; }
+  #cardScore{ max-height:56vh; }   /* v.116 長題目：譜例在框裡捲動，按鈕留在畫面上 */
   .card .row{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
   .card .chk{ font-size:13px; color:var(--ink-soft); display:flex; gap:6px; align-items:center; margin-top:10px; }
   .card audio{ height:34px; }
@@ -554,7 +555,7 @@
       <button class="tb-btn" data-fill="show">全部顯示</button>
       <button class="tb-btn" data-fill="first">只留每小節第一拍</button>
       <button class="tb-btn" data-fill="half">隨機隱藏一半</button>
-      <button class="tb-btn primary" id="cardFillDone">完成填空設定</button>
+      <button class="tb-btn primary" id="cardFillDone">考題預覽</button>
     </div>
     <label class="chk" id="cardHintWrap"><input type="checkbox" id="cardHint"> 首音提示（作答卷的第一個音畫虛線符頭）</label>
     <label class="chk"><input type="checkbox" id="noPreviewCard"> 下次直接加入，不預覽</label>

@@ -203,7 +203,7 @@
   /* ---------- 預覽卡片 ---------- */
   var card = null;   // { cand, replaceId }
   function openCard(cand, replaceId, label, fillMode) {
-    card = { cand: cand, replaceId: replaceId, fillMode: !!fillMode && !!EDITABLE[cand.type] };
+    card = { cand: cand, replaceId: replaceId, fillMode: !!fillMode && !!EDITABLE[cand.type], preview: false };
     $('cardTitle').textContent = (label || (replaceId ? '重抽：' : '預覽：')) + cand.title;
     $('cardEdit').style.display = EDITABLE[cand.type] ? '' : 'none';
     $('cardFill').style.display = EDITABLE[cand.type] ? '' : 'none';
@@ -220,7 +220,7 @@
     var box = $('cardScore'); box.innerHTML = '';
     var d = Engrave.DENSITY.std, c = Object.assign({}, card.cand);
     c.measures = null;
-    var el = Engrave.renderItem(c, 'key', d, { item: '', cell: 1 }, card.fillMode ? { fillEdit: toggleGiven } : null);
+    var el = Engrave.renderItem(c, card.preview ? 'blank' : 'key', d, { item: '', cell: 1 }, card.fillMode ? { fillEdit: toggleGiven } : null);   // 考題預覽＝作答卷的樣子
     el.querySelector('.item-title').remove();
     box.appendChild(el);
   }
@@ -234,10 +234,25 @@
     return { n: (d.barsCount || 0) * (bpb || 1), bpb: bpb || 1, staves: c.type === 'twopart' ? 2 : 1 };
   }
   function givenCount(c) { return (c.given || []).reduce(function (s, a) { return s + (a ? a.length : 0); }, 0); }
+  /* 要填幾拍：有音或休止符開始的拍裡，不是「題目給的」的拍數（被前面長音蓋住的拍不算） */
+  function blankCount(c) {
+    if (!c.given) return null;
+    try {
+      var ms = Engrave.parse(c.xml), tm = String(ms[0].time || '4/4').split('/'), ta = parseInt(tm[0], 10) || 4, tb = parseInt(tm[1], 10) || 4;
+      var bd = (tb === 8 && ta % 3 === 0) ? 36 : 96 / tb, bpb = Math.max(1, Math.round((ta * 96 / tb) / bd)), n = 0;
+      [0, 1].forEach(function (si) {
+        var on = {}, g = {}; ((c.given || [])[si] || []).forEach(function (b) { g[b] = 1; });
+        ms.forEach(function (m, mi) { var pos = 0; ((m.staves || [])[si] || []).forEach(function (nn) { on[mi * bpb + Math.floor(pos / bd + 1e-6)] = 1; pos += nn.div; }); });
+        Object.keys(on).forEach(function (b) { if (!g[b]) n++; });
+      });
+      return n;
+    } catch (e) { return null; }
+  }
+  function fillLabel(c) { var b = blankCount(c); return b == null ? '' : '要填 ' + b + ' 拍'; }
   function syncFillUi() {
     if (!card) return;
-    var c = card.cand, g = givenCount(c);
-    $('cardFill').textContent = card.fillMode ? '▦ 填空設定中…' : (g ? '▦ 填空：給 ' + g + ' 拍' : '▦ 填空設定');
+    var c = card.cand, lb = fillLabel(c);
+    $('cardFill').textContent = card.fillMode ? '▦ 填空設定中…' : (lb ? '▦ 填空：' + lb : '▦ 填空設定');
     $('cardFill').classList.toggle('primary', card.fillMode);
     $('cardFillBar').classList.toggle('on', card.fillMode);
   }
@@ -263,10 +278,10 @@
     c.given = (g[0].length || g[1].length) ? g : null;
     drawCardScore(); syncFillUi();
   }
-  $('cardFill').onclick = function () { card.fillMode = !card.fillMode; drawCardScore(); syncFillUi(); };
-  $('cardFillDone').onclick = function () { card.fillMode = false; drawCardScore(); syncFillUi(); };
+  $('cardFill').onclick = function () { card.fillMode = !card.fillMode; card.preview = false; drawCardScore(); syncFillUi(); };
+  $('cardFillDone').onclick = function () { card.fillMode = false; card.preview = true; drawCardScore(); syncFillUi(); };   // 考題預覽
   Array.prototype.forEach.call(document.querySelectorAll('#cardFillBar [data-fill]'), function (b) { b.onclick = function () { quickFill(b.dataset.fill); }; });
-  $('cardHint').onchange = function (e) { card.cand.hint = e.target.checked; };
+  $('cardHint').onchange = function (e) { card.cand.hint = e.target.checked; if (card.preview) drawCardScore(); };
   function resetCardAudio() {
     var a = $('cardAudio'); a.pause(); a.removeAttribute('src'); a.style.display = 'none';
     $('cardPlay').style.display = ''; $('cardMsg').textContent = ''; $('cardMsg').className = 'msg';
@@ -386,7 +401,7 @@
   }
 
   /* ---------- 題目列表 ---------- */
-  var autoBreakIds = {};
+  var autoBreakIds = {}, midBreaks = {};
   function grp(label, el, after, rowName) {
     var g = document.createElement('label'); g.className = 'it-grp'; g.dataset.row = rowName;
     g.appendChild(document.createTextNode(label)); g.appendChild(el); if (after) g.appendChild(document.createTextNode(after));
@@ -448,11 +463,11 @@
         var rg = btn('🔄', '重抽', function () { if (it.edited) ask('重抽會放棄你的修改，確定嗎？', function () { regenItem(it); }); else regenItem(it); });   // v.116
         var ed = EDITABLE[it.type] ? btn('✎', '編輯譜例', function () { startEdit(it, it.id); }) : null;
         /* v.116 填空設定：開預覽卡片直接進填空設定（按「✓ 取代原題」才存） */
-        var fl = EDITABLE[it.type] ? btn('▦', givenCount(it) ? '填空設定（給 ' + givenCount(it) + ' 拍）' : '填空設定', function () {
+        var fl = EDITABLE[it.type] ? btn('▦', it.given ? '填空設定（' + fillLabel(it) + '）' : '填空設定', function () {
           var c = Object.assign({}, it); c.measures = null; c.given = it.given ? JSON.parse(JSON.stringify(it.given)) : it.given;
           openCard(c, it.id, '填空：', true);
         }) : null;
-        if (fl && givenCount(it)) fl.classList.add('on');
+        if (fl && it.given) fl.classList.add('on');
         var del = btn('🗑', '刪除', function () { ask('刪除第 ' + o.num + ' 題「' + it.title + '」？', function () { paper.items.splice(paper.items.indexOf(it), 1); save(); renderList(); }); });
         var extra = [];
         /* 每行小節數（節奏、單旋律）：自動／1～4；點過小節線就是「自訂」 */
@@ -675,10 +690,11 @@
   function pageStarts() {
     var out = {};
     if (!paper.items.length) return out;
-    var keep = autoBreakIds; buildPages('blank', false); var auto = autoBreakIds; autoBreakIds = keep;
+    var keep = autoBreakIds, keepM = midBreaks; buildPages('blank', false); var auto = autoBreakIds, mid = midBreaks; autoBreakIds = keep; midBreaks = keepM;
     var n = 1;
     ordered().forEach(function (g) { g.items.forEach(function (o) {
       if (o.num > 1 && (auto[o.it.id] || o.it.pageBreak)) out[o.it.id] = { page: ++n, manual: !!o.it.pageBreak };
+      n += mid[o.it.id] || 0;
     }); });
     return out;
   }
@@ -783,18 +799,34 @@
       });
     });
     blocks.forEach(function (b) { meas.appendChild(b.el); });
-    blocks.forEach(function (b) { var cs = getComputedStyle(b.el); b.h = b.el.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom); b.mt = parseFloat(cs.marginTop); });
+    var measure = function (b) { var cs = getComputedStyle(b.el); b.h = b.el.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom); b.mt = parseFloat(cs.marginTop); };
+    blocks.forEach(measure);
+    /* v.116：一題比一頁還高（例如 64 小節的兩聲部）→ 從行與行之間換頁：標題跟著第一行，後面每一行各自是一塊（cont） */
+    blocks = blocks.reduce(function (out, b) {
+      var sys = b.item ? Array.prototype.filter.call(b.el.children, function (c) { return c.classList.contains('sys'); }) : [];
+      if (!(b.item && b.h > innerH && sys.length > 1)) { out.push(b); return out; }
+      out.push(b);
+      sys.slice(1).forEach(function (sy) {
+        var w = document.createElement('div'); w.className = 'item item-cont';
+        w.appendChild(sy); meas.appendChild(w);
+        var nb = { el: w, item: b.item, cont: true }; out.push(nb);
+      });
+      measure(b);
+      return out;
+    }, []);
+    blocks.forEach(function (b) { if (b.cont) measure(b); });
     /* 分頁：同一題不跨頁；大題標題跟著第一題走；⤓ 強制換頁 */
     var pages = [[]], used = 0;
-    autoBreakIds = {};
+    autoBreakIds = {}; midBreaks = {};
     blocks.forEach(function (b, i) {
       var cur = pages[pages.length - 1];
-      var forced = b.item && b.item.pageBreak && !b.firstInSec;
+      var forced = b.item && b.item.pageBreak && !b.firstInSec && !b.cont;
       var forcedSec = b.sec && blocks[i + 1] && blocks[i + 1].item && blocks[i + 1].item.pageBreak;
       var need = b.h + (b.keepNext && blocks[i + 1] ? blocks[i + 1].h : 0);
       var top = !cur.length ? b.mt : 0;   // 頁首的上邊距不算
       if (cur.length && (forced || forcedSec || used + need - top > innerH)) {
-        if (!forced && !forcedSec) { var it = b.item || (blocks[i + 1] && blocks[i + 1].item); if (it) autoBreakIds[it.id] = true; }
+        if (!forced && !forcedSec && !b.cont) { var it = b.item || (blocks[i + 1] && blocks[i + 1].item); if (it) autoBreakIds[it.id] = true; }
+        if (b.cont) midBreaks[b.item.id] = (midBreaks[b.item.id] || 0) + 1;   // 一題中間換頁（列表的頁碼要算進去）
         pages.push([]); cur = pages[pages.length - 1]; used = 0;
       }
       if (!cur.length) b.el.style.marginTop = '0px';

@@ -1009,10 +1009,10 @@ function showPage(pageId) {
 
       const outerContainer = document.getElementById('staffContainerOuter');
       const innerWrapper = document.getElementById('staffInnerWrapper');
-      let currentScrollLeft = 0;
+      let currentScrollLeft = 0, currentScrollTop = 0;
 
       if (outerContainer && interactive && innerWrapper) {
-          currentScrollLeft = outerContainer.scrollLeft;
+          currentScrollLeft = outerContainer.scrollLeft; currentScrollTop = outerContainer.scrollTop;
           innerWrapper.style.minWidth = innerWrapper.scrollWidth + 'px';
       }
 
@@ -1027,16 +1027,25 @@ function showPage(pageId) {
       const _refSeqs = [seq, correctSeq];
       if(interactive && rhyModule && rhyModule.questionSeq) _refSeqs.push(rhyModule.questionSeq);
       const minMeasureWidth = Math.max(240, maxNotesPerBar(_refSeqs, cfg.beatsPerBar) * NOTE_W);
-      const requiredWidth = (minMeasureWidth * cfg.barsCount) + 70;  // +10：終止線較寬，右側多留空間
+      /* v.116 出考卷編輯譜例：小節多時分行（同單旋律；每行開頭畫譜號，拍號只在第一行） */
+      let perLine = cfg.barsCount, rows = 1, ROWH = 110, wrapW = 0;
+      if (interactive && outerContainer && document.body.classList.contains('maker-editing')) {
+        if (innerWrapper) innerWrapper.style.minWidth = '';
+        const availW = Math.max(320, outerContainer.clientWidth - 14);
+        const pl = Math.max(1, Math.floor((availW - 70) / minMeasureWidth));
+        if (pl < cfg.barsCount) { rows = Math.ceil(cfg.barsCount / pl); perLine = Math.ceil(cfg.barsCount / rows); wrapW = availW; }
+      }
+      const wrapped = rows > 1;
+      const requiredWidth = wrapped ? wrapW : (minMeasureWidth * cfg.barsCount) + 70;  // +10：終止線較寬，右側多留空間
       const totalWidth = requiredWidth;
       const usableWidth = totalWidth - 10;
 
       const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG);
-      renderer.resize(totalWidth, 100);
+      renderer.resize(totalWidth, wrapped ? rows * ROWH : 100);
       const ctx = renderer.getContext();
 
       let xPos = 5;
-      const barWidth = (usableWidth - 60) / cfg.barsCount;
+      const barWidth = (usableWidth - 60) / perLine;
 
       let bars = []; let currentBar = []; let currentBeats = 0;
       seq.forEach(id => {
@@ -1055,10 +1064,11 @@ function showPage(pageId) {
       let pitchState = { isDual: cfg.pitchMode === 'dual', currentPitch: cfg.pitchMode === 'dual' ? startPitch : 69 };
 
       for (let b = 0; b < cfg.barsCount; b++) {
-        const isFirst = (b === 0);
+        const isFirst = (b % perLine === 0);
         const sWidth = isFirst ? barWidth + 60 : barWidth;
-        const stave = new VF.Stave(xPos, -5, sWidth);
-        if (isFirst) stave.addClef('treble').addTimeSignature(cfg.meter);
+        if (isFirst) xPos = 5;
+        const stave = new VF.Stave(xPos, -5 + Math.floor(b / perLine) * ROWH, sWidth);
+        if (isFirst) { stave.addClef('treble'); if (b === 0) stave.addTimeSignature(cfg.meter); }
         if (b === cfg.barsCount - 1) stave.setEndBarType(VF.Barline.type.END);   // 最後一小節：終止線
         stave.setContext(ctx).draw();
 
@@ -1116,7 +1126,10 @@ function showPage(pageId) {
         /* 跨小節的連結線：兩端在不同的 stave，必須等兩個小節都排版完才能畫，
            所以先記下來，等小節迴圈跑完再統一畫（弧線會橫跨小節線）。 */
         if (pendingCross && barBeatNotes[barStartIdx] && barBeatNotes[barStartIdx].length) {
-          crossTies.push(createEnhancedTie(pendingCross, barBeatNotes[barStartIdx][0], 0));
+          if (wrapped && isFirst) {   // 跨行：拆成兩段
+            crossTies.push(createEnhancedTie(pendingCross, null, 0));
+            const t2 = new VF.StaveTie({ first_note: null, last_note: barBeatNotes[barStartIdx][0], first_indices: [0], last_indices: [0] }); t2.__firstNote = barBeatNotes[barStartIdx][0]; crossTies.push(t2);
+          } else crossTies.push(createEnhancedTie(pendingCross, barBeatNotes[barStartIdx][0], 0));
           pendingCross = null;
         }
         const barLastIdx = globalIdx - 1;
@@ -1181,7 +1194,7 @@ function showPage(pageId) {
       }
 
       if (outerContainer && interactive && innerWrapper) {
-          outerContainer.scrollLeft = currentScrollLeft;
+          outerContainer.scrollLeft = currentScrollLeft; outerContainer.scrollTop = currentScrollTop;
           innerWrapper.style.minWidth = '';
       }
 
@@ -1656,6 +1669,19 @@ function showPage(pageId) {
       const n = this.totalBeats;
       const tie = new Array(n).fill(false);
       if (!this.tieEnabled) return tie;
+      /* v.116 出考卷 5 小節以上：每 4 小節一段（不足 4 小節併進最後一段），每段 0～2 條，排不下就少放（作者 2026-12-28） */
+      if (this.barsCount > 4) {
+        const bpb = this.beatsPerBar, bars = this.barsCount, nS = Math.max(1, Math.floor(bars / 4));
+        for (let q = 0, b0 = 0; q < nS; q++) {
+          const len = q < nS - 1 ? 4 : bars - b0, a = b0 * bpb, b = (b0 + len) * bpb; b0 += len;
+          const slots = [];
+          for (let i = a; i < b - 1; i++) if (isInnerBoundary(i, bpb, n) && this.questionSeq[i + 1] !== CONT) slots.push(i);
+          for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = slots[i]; slots[i] = slots[j]; slots[j] = t; }
+          const want = Math.floor(Math.random() * 3); let placed = 0;
+          for (let k = 0; k < slots.length && placed < want; k++) { const i = slots[k]; if (tie[i] || chainLenIfSet(tie, i) > 2) continue; tie[i] = true; placed++; }
+        }
+        return tie;
+      }
 
       const slots = [];
       for (let i = 0; i < n - 1; i++) if (isInnerBoundary(i, this.beatsPerBar, n) && this.questionSeq[i + 1] !== CONT) slots.push(i);
@@ -1794,6 +1820,10 @@ function showPage(pageId) {
       if (this.activeSlotIdx !== -1) {
           const containerOuter = document.getElementById('staffContainerOuter');
           const activeSlotEl = document.getElementById('rhy-slot-' + this.activeSlotIdx);
+          if (containerOuter && activeSlotEl && document.body.classList.contains('maker-editing')) {   // v.116 分行時：上下捲到框住的拍
+              const rT = activeSlotEl.getBoundingClientRect(), rO = containerOuter.getBoundingClientRect();
+              if (rT.top < rO.top || rT.bottom > rO.bottom) containerOuter.scrollTop += (rT.top - rO.top) - (rO.height - rT.height) / 2;
+          }
           if (containerOuter && activeSlotEl) {
               const slotLeft = activeSlotEl.offsetLeft;
               const slotWidth = activeSlotEl.offsetWidth;
@@ -2365,6 +2395,23 @@ function showPage(pageId) {
     a.textContent = on ? '■ 停止' : '▶ 播放'; b.textContent = on ? '■ 停止' : '▶ 從選中的拍';
     a.disabled = b.disabled = !pianoInst;
   };
+  /* v.116 出考卷：小節數 1～64（數字欄＋▼▲）。原本的選單留著、藏起來（其他程式照樣讀它的值），補上 5～64 的選項；
+     設定記憶也會記這個數字欄（出考卷用自己的記憶，不影響 App）。 */
+  function mkBarsInit(selId){
+    const sel = document.getElementById(selId); if(!sel || document.getElementById(selId + 'Num')) return;
+    for(let v = 5; v <= 64; v++){ const o = document.createElement('option'); o.value = String(v); o.textContent = v + ' 小節'; sel.appendChild(o); }
+    Array.prototype.forEach.call(sel.options, o => { o.textContent = o.value + ' 小節'; });
+    const box = document.createElement('span'); box.className = 'mk-bars';
+    box.innerHTML = '<button type="button" class="mk-bars-btn" data-d="-1" title="少一小節">▼</button><input type="number" id="' + selId + 'Num" min="1" max="64" step="1" inputmode="numeric"><button type="button" class="mk-bars-btn" data-d="1" title="多一小節">▲</button><span class="mk-bars-unit">小節（1～64）</span>';
+    sel.style.display = 'none'; sel.parentNode.insertBefore(box, sel.nextSibling);
+    const num = box.querySelector('input');
+    const apply = v => { v = Math.max(1, Math.min(64, parseInt(v, 10) || 1)); num.value = v; if(sel.value !== String(v)){ sel.value = String(v); sel.dispatchEvent(new Event('change', { bubbles: true })); } };
+    num.value = sel.value;
+    num.addEventListener('change', () => apply(num.value));
+    num.addEventListener('keydown', e => { if(e.key === 'Enter') apply(num.value); });
+    box.querySelectorAll('.mk-bars-btn').forEach(b => b.onclick = () => apply((parseInt(num.value, 10) || 1) + parseInt(b.dataset.d, 10)));
+    sel.addEventListener('change', () => { if(num.value !== sel.value) num.value = sel.value; });
+  }
   /* 空白題目：調號選單（無調號或 24 個大小調）＋按鈕，放在「出題」下面 */
   function mkBlankInit(){
     const enter = document.getElementById('rhy-enterBtn'); if(!enter || document.getElementById('mkBlankBtn')) return;
@@ -2395,6 +2442,8 @@ function showPage(pageId) {
     /* v.116：編輯譜例、空白題目的樣式與按鈕 */
     const st2 = document.createElement('style'); st2.textContent = '.mk-editbar{display:none;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;margin:0 0 8px;background:#fff7ec;border:1px solid #e8c79a;border-radius:10px}body.maker-editing .mk-editbar{display:flex}.mk-edit-title{font-weight:700;color:#8a4b00}.mk-edit-msg{flex:1;min-width:120px;color:#a6493b;font-size:13px}.mk-blank-row{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin:12px 0 0}.mk-blank-row select{padding:6px 8px;border-radius:8px;border:1px solid var(--panel-border,#ccc)}.mk-blank-btn{padding:10px 18px;border-radius:999px;border:1px solid var(--accent,#2f4a6d);background:#fff;color:var(--accent,#2f4a6d);font-weight:700;cursor:pointer}body.maker-editing .top-bar-practice,body.maker-editing #tuningABtn,body.maker-editing #rhy-submitBtn,body.maker-editing #rhy-playBtn{display:none!important}'; document.head.appendChild(st2);
     mkBlankInit();
+    mkBarsInit('rhy-barsSelect');
+    const st3 = document.createElement('style'); st3.textContent = '.mk-bars{display:inline-flex;align-items:center;gap:4px}.mk-bars input{width:58px;padding:6px;border-radius:8px;border:1px solid var(--panel-border,#ccc);font-size:15px;text-align:center}.mk-bars-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--panel-border,#ccc);background:#fff;cursor:pointer}.mk-bars-unit{font-size:13px;color:var(--ink-soft,#666)}body.maker-editing #staffContainerOuter{display:block;max-height:360px;overflow-y:auto;overflow-x:auto}'; document.head.appendChild(st3);
   }
 
   window.rhyModule = rhyModule;
