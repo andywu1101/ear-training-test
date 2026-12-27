@@ -298,7 +298,14 @@
     var marks = (mode === 'key' && item.answers && item.answers.marks) ? item.answers.marks : [];
     var yT = (item.answers && item.answers.marks && item.answers.marks.length) ? 100 : 44;              // 找錯音的解答：上方要寫「應為 X」（最多兩排，交疊時上下錯開）
     var gapB = 100, H = yT + (nSt - 1) * gapB + 40 + (nSt > 1 ? 40 : 30);
-    var widthOf = function (li) { var c = lines[li][1] - lines[li][0]; return (W - X0 - (li ? pre2 : pre1) - 2) / c; };
+    /* v.116 弱起：比一小節短的小節（弱起小節、縮短的最後一小節）照長度比例變窄（最少 45%）；其他小節等寬 */
+    var tmw = String(time || '4/4').split('/'), fullDiv = (parseInt(tmw[0], 10) || 4) * 96 / (parseInt(tmw[1], 10) || 4);
+    var mwt = ms.map(function (m) {
+      var d = 0; (m.staves || []).forEach(function (src) { d = Math.max(d, src.reduce(function (a, nn) { return a + nn.div; }, 0)); });
+      return (d > 0 && d < fullDiv - 1e-6) ? Math.max(0.45, d / fullDiv) : 1;
+    });
+    var lineW = function (li) { var t = 0; for (var q = lines[li][0]; q < lines[li][1]; q++) t += mwt[q]; return t; };
+    var widthOf = function (li) { return (W - X0 - (li ? pre2 : pre1) - 2) / lineW(li); };   // 一個「完整小節」的寬度
     var firstW = widthOf(0);
     var systems = [], allNotes = [[], []], lineOf = [], flat = [];
 
@@ -346,7 +353,7 @@
 
     lines.forEach(function (ln, li) {
       var cnt = ln[1] - ln[0];
-      var mW = (cnt === 1 && li > 0) ? Math.min(firstW, widthOf(li)) : widthOf(li);
+      var mW0 = (cnt === 1 && li > 0) ? Math.min(firstW, widthOf(li)) : widthOf(li), xAt = X0 + (li === 0 ? pre1 : pre2);
       var sys = document.createElement('div'); sys.className = 'sys';
       sys.style.height = (H * k) + 'px';
       var host = document.createElement('div'); sys.appendChild(host);
@@ -367,7 +374,7 @@
       var top = preSt[0].getYForLine(0), bot = preSt[nSt - 1].getYForLine(4);
       var meta = { bars: [], line: li };
       for (var mi = ln[0]; mi < ln[1]; mi++) {
-        var x = X0 + pre + (mi - ln[0]) * mW;
+        var mW = mW0 * mwt[mi], x = xAt; xAt += mW;
         var sts = clefs.map(function (cl, si) { var st = stave(x, yT + si * gapB, mW); st.setContext(ctx).draw(); return st; });
         var isLast = (mi === n - 1);
         if (isLast) { vline(ctx, x + mW - 6, top, bot, 1); vline(ctx, x + mW - 3, top, bot, 3); }

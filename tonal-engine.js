@@ -106,10 +106,12 @@
      soft：盡量不要在這些拍頭換和絃（長音、連結線經過）。
      終止的 V（和 I64）從 tail 前面最近一個可以換和絃的拍頭開始——倒數第二個音是長音時，V 跟著它從起音那一拍開始。 */
   /* half＝半終止（v.116 長題目的中間句，作者 2026-12-28）：最後一段是 V（不加七音），前一段是下屬（ii、IV，可換成 V/V、拿坡里、增六），不用終止六四 */
-  function makeHarmony(mode, total, bpb, level, tail, soft, half) {
+  /* pickup（v.116 弱起，作者 2026-12-28）：第 0 小節是弱起小節（前面空的部分沒有音）。弱起拍用屬和絃或主和絃（隨機），第一小節第一拍一定是主和絃：
+     V＝第 0 小節一整段 V、第一小節第一段 I；I＝主和絃從弱起一直延續到第一小節第一段。 */
+  function makeHarmony(mode, total, bpb, level, tail, soft, half, pickup) {
     var prevFree = function (b) { for (var x = Math.ceil(b - 1e-9) - 1; x >= 0; x--) if (!soft[x]) return x; return -1; };
     var vBeat = prevFree(tail), c64Beat = vBeat >= 0 ? prevFree(vBeat) : -1;
-    var useCad64 = !half && chance(0.3) && c64Beat >= 1;
+    var useCad64 = !half && chance(0.3) && c64Beat >= 1, pkV = false;
     var cut = useCad64 ? c64Beat : vBeat;
     var segs = [];
     if (tail <= 0) segs.push({ beat: 0, len: total });
@@ -122,6 +124,12 @@
         var pat = pick(ok.length ? ok : pats);
         if (pat.length === 1 && bpb === 4 && !chance(0.35)) pat = [2, 2];
         var t2 = 0; pat.forEach(function (len) { raw.push({ beat: b * bpb + t2, len: len }); t2 += len; });
+      }
+      if (pickup && bars >= 2) {
+        raw = raw.filter(function (s) { return s.beat >= bpb; });
+        pkV = chance(0.5);
+        if (pkV) raw.unshift({ beat: 0, len: bpb });
+        else if (raw.length) raw[0] = { beat: 0, len: raw[0].len + bpb };
       }
       raw.forEach(function (s) {
         var en = s.beat + s.len;
@@ -138,7 +146,8 @@
     var toEnd = half ? R[n - 2] : 4;   // 填到最後要能接到的和絃
     if (useCad64) R[n - 3] = 'c64';
     var head = 0;
-    if (n >= 3 && !(useCad64 && n === 3)) { R[0] = 0; head = 1; }
+    if (pkV) { if (n < 4 || (useCad64 && n < 5)) return null; R[0] = 4; R[1] = 0; head = 2; }   // 弱起拍 V → 第一小節 I
+    else if (n >= 3 && !(useCad64 && n === 3)) { R[0] = 0; head = 1; }
     var fillEnd = useCad64 ? n - 4 : n - 3;
     for (var i = head; i <= fillEnd; i++) {
       var prev = R[i - 1], prev2 = R[i - 2];
@@ -160,6 +169,7 @@
     });
     var TGT = mode === 'major' ? [1, 2, 3, 4, 5] : [2, 3, 4, 5];
     var lv2 = false, lv3 = false, used = {}, lock = {};
+    if (pkV) lock[1] = 1;   // 第一小節第一拍的主和絃不換成副屬
     function canReplace(i) { return i >= 1 && i <= n - 2 && !C[i].cad64 && !used[i] && !lock[i] && (half || i !== n - 2); }
     if (level >= 2) {
       var spots = [];
@@ -258,7 +268,7 @@
   }
 
   function generate(opt) {
-    if (opt.bars >= LONG_BARS && !opt.noPhrase) return generateLong(opt, false);
+    if (opt.bars - (opt.pickup ? 1 : 0) >= LONG_BARS && !opt.noPhrase) return generateLong(opt, false);
     var ev = opt.events || [], level = opt.level || 1, bpb = opt.bpb, total = opt.bars * bpb;
     var key = opt.key || pick(keyPool(opt.range || 'all', opt.mode || 'both'));
     var groups = buildGroups(ev);
@@ -268,7 +278,7 @@
     var maxTries = opt.tries || 400, deadline = opt.deadline || Infinity;
     for (var tries = 0; tries < maxTries && Date.now() < deadline; tries++) {
       var TL = decideTail(groups, null);
-      var H = makeHarmony(key.mode, total, bpb, level, TL.tail, soft);
+      var H = makeHarmony(key.mode, total, bpb, level, TL.tail, soft, false, !!opt.pickup);
       if (!H) continue;
       if (level === 2 && !H.lv2) continue;
       var r = tryGenerate(key, H, groups, opt.clef, level, opt.repeat !== false, null, 0);
@@ -282,7 +292,7 @@
 
   /* 兩聲部：先排和聲，再排低音，最後排上方旋律（逐音檢查和低音的對位） */
   function generate2(opt) {
-    if (opt.bars >= LONG_BARS && !opt.noPhrase) return generateLong(opt, true);
+    if (opt.bars - (opt.pickup ? 1 : 0) >= LONG_BARS && !opt.noPhrase) return generateLong(opt, true);
     var level = opt.level || 1, bpb = opt.bpb, total = opt.bars * bpb;
     var key = opt.key || pick(keyPool(opt.range || 'all', opt.mode || 'both'));
     var gT = buildGroups(opt.top || []), gB = buildGroups(opt.bottom || []);
@@ -293,7 +303,7 @@
       var TL = decideTail(gT, gB);
       if (!TL) return null;
       /* 低音的最後一個音要在主和絃裡起音（或從 V 延續就排不出來，交給重抽） */
-      var H = makeHarmony(key.mode, total, bpb, level, TL.tail, soft);
+      var H = makeHarmony(key.mode, total, bpb, level, TL.tail, soft, false, !!opt.pickup);
       if (!H) continue;
       if (level === 2 && !H.lv2) continue;
       for (var bt = 0; bt < 6 && Date.now() < deadline; bt++) {
@@ -354,7 +364,7 @@
   function endOf(r) { var P = r.P, n = P.length; return { p: P[n - 1], leap: n >= 2 ? P[n - 1].d - P[n - 2].d : 0 }; }
   function halfTail(gs) { var g = gs[gs.length - 1]; return g.first ? g.beat : (g.covers.length ? g.covers[0] : g.beat); }
   /* 一句（tries 次）：回傳 { res（pack 的結果）, end（每個聲部最後一個音）} */
-  function phraseOnce(two, key, sub, bars, last, prev, opt, deadline) {
+  function phraseOnce(two, key, sub, bars, last, prev, opt, deadline, pickup) {
     var level = opt.level || 1, bpb = opt.bpb, total = bars * bpb, repeat = opt.repeat !== false;
     var gs = sub.map(buildGroups);
     if (gs.some(function (g) { return !g.length; })) return null;
@@ -363,7 +373,7 @@
       var strict = tries < TRIES * 0.5;   // 難度要求：先照規定，排不出來後半放寬
       var TL = last ? decideTail(gs[0], two ? gs[1] : null) : { tail: two ? Math.max(halfTail(gs[0]), halfTail(gs[1])) : halfTail(gs[0]), split: false };
       if (!TL) return null;
-      var H = makeHarmony(key.mode, total, bpb, level, TL.tail, soft, !last);
+      var H = makeHarmony(key.mode, total, bpb, level, TL.tail, soft, !last, !!pickup);
       if (!H) continue;
       if (strict && level === 2 && !H.lv2) continue;
       var extT = { half: !last, prev: prev ? prev[0].p : null, prevLeap: prev ? prev[0].leap : false };
@@ -397,7 +407,8 @@
   /* opt.reroll(q, startBeat, bars)：某一句排不出來時，請練習頁重抽那一句的節奏，回傳新的整條 events（兩聲部 { top, bottom }）；
      結果的 res.rerolled＝true 表示節奏改過，練習頁要用改過的節奏（它自己記著）。 */
   function generateLong(opt, two) {
-    var bpb = opt.bpb, plan = phrasePlan(opt.bars);
+    var bpb = opt.bpb, plan = opt.pickup ? phrasePlan(opt.bars - 1) : phrasePlan(opt.bars);
+    if (opt.pickup) plan[0] += 1;   // 弱起：第一句多含弱起小節
     var key = opt.key || pick(keyPool(opt.range || 'all', opt.mode || 'both'));
     var deadline = Math.min(opt.deadline || Infinity, Date.now() + 25000);
     var lists = two ? [opt.top || [], opt.bottom || []] : [opt.events || []];
@@ -425,7 +436,7 @@
     while (q < cuts.length && Date.now() < deadline) {
       var prev = q ? parts[q - 1].end : null, got = null;
       for (var a = 0; a < 8 && !got && Date.now() < deadline; a++) {
-        got = phraseOnce(two, key, cuts[q].sub, cuts[q].bars, q === cuts.length - 1, prev, opt, deadline);
+        got = phraseOnce(two, key, cuts[q].sub, cuts[q].bars, q === cuts.length - 1, prev, opt, deadline, q === 0 && !!opt.pickup);
         if (!got && opt.reroll && a % 2 === 1) {   // 同一個節奏試兩次都不行 → 重抽這一句的節奏
           var nl = opt.reroll(q, cuts[q].start, cuts[q].bars);
           var nc = nl ? makeCuts(two ? [nl.top, nl.bottom] : [nl]) : null;
@@ -708,7 +719,8 @@
     var candList = function (gi, idx, pend) {
       var g = groups[gi], prev = gi ? idx[gi - 1] : null, ha = headAllowed(g), si = HI.segAt(g.pos), c = C[si], all = lad.map(function (p, k) { return k; });
       var pool;
-      if (gi === 0) pool = all.filter(function (k) { return (lad[k].deg === 0 || lad[k].deg === 2) && k <= 9 && (!ha || ha.indexOf(lad[k].deg) >= 0); });
+      if (gi === 0) { var sd = (ha && ha.indexOf(0) < 0 && ha.indexOf(2) < 0) ? [ha[0]] : [0, 2];   // 弱起拍是 V：從 V 的根音開始
+        pool = all.filter(function (k) { return sd.indexOf(lad[k].deg) >= 0 && k <= 9 && (!ha || ha.indexOf(lad[k].deg) >= 0); }); }
       else if (ha) pool = all.filter(function (k) { return ha.indexOf(lad[k].deg) >= 0; });
       else {
         var ct = all.filter(function (k) { return degSet(c).indexOf(lad[k].deg) >= 0; });

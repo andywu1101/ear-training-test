@@ -269,6 +269,8 @@
   .fillhit{ position:absolute; cursor:pointer; border-radius:4px; }
   .fillhit:hover{ outline:1.5px solid rgba(51,65,92,.45); }
   .fillhit.hid{ background:rgba(232,150,50,.16); }
+  .tb-btn.pv-toggle{ background:#e7f0fb; border-color:#9dbde3; color:#2b5c8f; }
+  .tb-btn.pv-toggle.on{ background:#2b5c8f; border-color:#2b5c8f; color:#fff; }
   .fill-bar{ display:none; flex-wrap:wrap; gap:6px; align-items:center; }
   .fill-bar.on{ display:flex; }
   .fill-tip{ font-size:12.5px; color:#555; width:100%; }
@@ -554,6 +556,8 @@
       <button class="tb-btn primary" id="cardAdd">＋ 加入考卷</button>
       <button class="tb-btn" id="cardEdit">✎ 編輯譜例</button>
       <button class="tb-btn" id="cardFill">▦ 填空設定</button>
+      <button class="tb-btn pv-toggle" id="cardPreview" title="看作答卷的樣子；再按一下回到原本的畫面">考題預覽</button>
+      <button class="tb-btn" id="cardRevert" title="回到剛出題、還沒編輯的樣子（填空、首音提示也清掉）">↺ 復原</button>
       <button class="tb-btn" id="cardRegen">🔄 重抽</button>
       <button class="tb-btn" id="cardCancel">取消</button>
     </div>
@@ -563,7 +567,6 @@
       <button class="tb-btn" data-fill="show">全部顯示</button>
       <button class="tb-btn" data-fill="first">只留每小節第一拍</button>
       <button class="tb-btn" data-fill="half">隨機隱藏一半</button>
-      <button class="tb-btn primary" id="cardFillDone">考題預覽</button>
     </div>
     <label class="chk" id="cardHintWrap"><input type="checkbox" id="cardHint"> 首音提示（作答卷的第一個音畫虛線符頭）</label>
     <label class="chk"><input type="checkbox" id="noPreviewCard"> 下次直接加入，不預覽</label>

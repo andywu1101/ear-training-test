@@ -173,7 +173,8 @@
              xml: xml, answers: w.__maker.answers(data), layout: (type === 'interval' || type === 'chord') ? 'cells' : (type === 'fourpart' ? 'grand' : (type === 'pitchstack' ? 'stack' : (type === 'chorale' ? 'chorale' : 'lines'))),
              chSvg: w.__maker.paper ? w.__maker.paper(data) : undefined,   // v111 聖詠和聲：練習頁畫好的譜（作答卷／解答卷；不存進 localStorage，見 prepChorale）
              blankNotes: type === 'pitcherr',   // 找錯音：作答卷要印題目譜
-             pageBreak: false, breaks: null };
+             pageBreak: false, breaks: null,
+             orig: EDITABLE[type] ? { data: JSON.parse(JSON.stringify(data)), title: title } : undefined };   // v.116：復原用（剛出題的樣子）
   }
   /* 新題目的自動標題：依題目內容決定標題的題型（四部和聲、找錯音）用頁面給的；其他題型由設定決定，與原本相同 */
   function autoTitleOf(w, data, it) { return (w.__maker.titleOf ? w.__maker.titleOf(data) : null) || it.autoTitle || it.title; }
@@ -203,7 +204,7 @@
   /* ---------- 預覽卡片 ---------- */
   var card = null;   // { cand, replaceId }
   function openCard(cand, replaceId, label, fillMode) {
-    card = { cand: cand, replaceId: replaceId, fillMode: !!fillMode && !!EDITABLE[cand.type], preview: false };
+    card = { cand: cand, replaceId: replaceId, fillMode: !!fillMode && !!EDITABLE[cand.type], preview: false, prevFill: false };
     $('cardTitle').textContent = (label || (replaceId ? '重抽：' : '預覽：')) + cand.title;
     $('cardEdit').style.display = EDITABLE[cand.type] ? '' : 'none';
     $('cardFill').style.display = EDITABLE[cand.type] ? '' : 'none';
@@ -255,6 +256,9 @@
     $('cardFill').textContent = card.fillMode ? '▦ 填空設定中…' : (lb ? '▦ 填空：' + lb : '▦ 填空設定');
     $('cardFill').classList.toggle('primary', card.fillMode);
     $('cardFillBar').classList.toggle('on', card.fillMode);
+    $('cardPreview').style.display = EDITABLE[c.type] ? '' : 'none';
+    $('cardRevert').style.display = EDITABLE[c.type] ? '' : 'none';
+    $('cardPreview').classList.toggle('on', !!card.preview);
   }
   function toggleGiven(si, beat) {
     var c = card.cand, g = c.given ? c.given.map(function (a) { return (a || []).slice(); }) : [[], []];
@@ -279,7 +283,31 @@
     drawCardScore(); syncFillUi();
   }
   $('cardFill').onclick = function () { card.fillMode = !card.fillMode; card.preview = false; drawCardScore(); syncFillUi(); };
-  $('cardFillDone').onclick = function () { card.fillMode = false; card.preview = true; drawCardScore(); syncFillUi(); };   // 考題預覽
+  /* 考題預覽：切換鈕（淺藍＝平常，深色＝預覽中）；再按一下回到按之前的畫面（原本在填空設定就回到填空設定） */
+  $('cardPreview').onclick = function () {
+    if (!card.preview) { card.prevFill = card.fillMode; card.fillMode = false; card.preview = true; }
+    else { card.preview = false; card.fillMode = !!card.prevFill; }
+    drawCardScore(); syncFillUi();
+  };
+  /* 復原：回到剛出題、還沒編輯的樣子（譜例、填空、首音提示都還原；作者 2026-12-28） */
+  $('cardRevert').onclick = function () {
+    var c = card.cand;
+    if (!c.edited && !c.given && !c.hint) { flash('已經是剛出題的樣子'); return; }
+    ask('復原會放棄編輯譜例、填空設定與首音提示，回到剛出題的樣子，確定嗎？', async function () {
+      var n;
+      try {
+        if (c.edited && c.orig) {
+          var w = await waitFrame(c.type);
+          n = buildCandidate(w, c.type, JSON.parse(JSON.stringify(c.orig.data)), c.snapshot, c.orig.title);
+          n.id = c.id; n.orig = c.orig;
+        } else { n = Object.assign({}, c); n.measures = null; }
+      } catch (e) { $('cardMsg').textContent = '復原失敗：' + e.message; $('cardMsg').className = 'msg err'; return; }
+      n.edited = false; n.hint = false; n.given = null;
+      card.cand = n; card.fillMode = false; card.preview = false; card.prevFill = false;
+      $('cardTitle').textContent = '復原：' + n.title; $('cardHint').checked = false;
+      drawCardScore(); resetCardAudio(); syncFillUi();
+    });
+  };
   Array.prototype.forEach.call(document.querySelectorAll('#cardFillBar [data-fill]'), function (b) { b.onclick = function () { quickFill(b.dataset.fill); }; });
   $('cardHint').onchange = function (e) { card.cand.hint = e.target.checked; if (card.preview) drawCardScore(); };
   function resetCardAudio() {
@@ -354,6 +382,7 @@
       var n;
       try { n = buildCandidate(w, c.type, data, c.snapshot, auto); } catch (e) { alert('編輯失敗：' + e.message); return; }
       n.edited = true; n.hint = c.hint; n.given = c.given;
+      n.orig = c.orig || { data: JSON.parse(JSON.stringify(c.data)), title: c.autoTitle || c.title };   // 復原回到最早出題的樣子
       if (c.autoTitle != null && c.title !== c.autoTitle) n.title = c.title;   // 作者改過的標題保留
       if (c.id && !replaceId) n.id = c.id;
       openCard(n, replaceId, '編輯：');
