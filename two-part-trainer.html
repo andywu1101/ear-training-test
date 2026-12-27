@@ -2747,6 +2747,7 @@ function showPage(pageId) {
     },
 
     updatePlayBtn: function() {
+      if (window.__mkSyncPlay) window.__mkSyncPlay();
       const b_both = document.getElementById('tp-playBtn-both');
       const b_top = document.getElementById('tp-playBtn-top');
       const b_bot = document.getElementById('tp-playBtn-bot');
@@ -3123,6 +3124,7 @@ function showPage(pageId) {
     titleOf: function(data){ return makerTitle(data); }   // v.116：重抽後標題跟著換調名
   };
   if(MAKER_MODE) window.__maker.edit = function(data, done, cancel){ mkEditStart(JSON.parse(JSON.stringify(data)), done, cancel); };   // v.116 編輯譜例
+  if(MAKER_MODE) window.__maker.key = function(e){ return mkKey(e); };   // 出考卷外框收到的按鍵轉給這裡
   if(MAKER_MODE){
     const _regen = window.__maker.regen, _events = window.__maker.events;
     window.__maker.regen = function(snap){ const d = _regen(snap); d.timbre = (snap && snap.timbre === 'winds') ? 'winds' : 'piano'; return d; };   // 舊題目沒有記＝鋼琴
@@ -3152,10 +3154,13 @@ function showPage(pageId) {
     if(document.getElementById('mkEditBar')) return;
     const bar = document.createElement('div'); bar.id = 'mkEditBar'; bar.className = 'mk-editbar';
     bar.innerHTML = '<span class="mk-edit-title">✏️ 編輯譜例</span><span class="mk-edit-msg" id="mkEditMsg"></span>' +
+      '<button class="action-btn" id="mkPlayAll">▶ 播放</button><button class="action-btn" id="mkPlayFrom">▶ 從選中的音</button>' +
       '<button class="action-btn" id="mkEditCancel">取消</button><button class="action-btn btn-submit" id="mkEditDone">✔ 完成編輯</button>';
     const top = document.querySelector('#pageTpPractice .practice-top-fixed'); top.insertBefore(bar, top.firstChild);
     document.getElementById('mkEditCancel').onclick = () => mkEditEnd(false);
     document.getElementById('mkEditDone').onclick = () => mkEditEnd(true);
+    document.getElementById('mkPlayAll').onclick = () => mkPlay(false);
+    document.getElementById('mkPlayFrom').onclick = () => mkPlay(true);
   }
   function mkEditStart(data, done, cancel){
     if(mkEdit) mkEditEnd(false, true);
@@ -3180,6 +3185,7 @@ function showPage(pageId) {
     mkEditBarInit(); document.getElementById('mkEditMsg').textContent = '';
     document.body.classList.add('maker-editing');
     m.renderKeypad(); showPage('tp-practice'); m.switchTab('rhythm');
+    window.__mkSyncPlay(); try{ window.focus(); }catch(e){}
     setTimeout(() => m.updateUI(), 150);
   }
   function mkEditEnd(ok, silent){
@@ -3194,6 +3200,7 @@ function showPage(pageId) {
       data.edited = true; if(e.timbre) data.timbre = e.timbre;
     }
     MK_EDIT_KEEP.forEach(k => { m[k] = e.keep[k]; }); m.selectedPatterns = e.keep.selectedPatterns;
+    window.tpStopAll();
     mkEdit = null; document.body.classList.remove('maker-editing');
     showPage('tp-settings');
     if(silent) return;
@@ -3215,6 +3222,122 @@ function showPage(pageId) {
     }
     return null;
   }
+  /* ===== v.116 出考卷編輯：鍵盤操作與播放（同單旋律，作用在目前編輯的聲部；作者 2026-12-27）=====
+     「2. 編輯音高」分頁才有效：↑↓＝半音（調內音優先，調外音往上用升、往下用降）、Ctrl／⌘＋↑↓＝八度、
+     ←→＝同一聲部前一個／下一個音、C～B＝輸入音名；鍵盤改音時發出該音。
+     編輯列：▶ 播放（兩聲部從頭）、▶ 從選中的音（目前聲部框住的音或拍；另一聲部正在延長的音從那裡接著響）；不加預備拍。 */
+  const MK_ACC_OFF = { bb: -2, b: -1, n: 0, '#': 1, '##': 2 };
+  function mkSpell(t, d, key){
+    const S = ['C','D','E','F','G','A','B'], pc = ((t % 12) + 12) % 12;
+    const mk = (s, a) => ({ step: s, acc: a, oct: Math.round((t - NOTE_TO_SEMI[s] - MK_ACC_OFF[a]) / 12) - 1 });
+    if(key && window.TonalEngine){ const km = TonalEngine.keyAccMap(key);
+      for(const s of S){ const a = km[s] || 'n'; if(((NOTE_TO_SEMI[s] + MK_ACC_OFF[a]) % 12 + 12) % 12 === pc) return mk(s, a); } }
+    for(const s of S) if(NOTE_TO_SEMI[s] % 12 === pc) return mk(s, 'n');
+    for(const s of S) if(((NOTE_TO_SEMI[s] + (d > 0 ? 1 : -1)) % 12 + 12) % 12 === pc) return mk(s, d > 0 ? '#' : 'b');
+    return null;
+  }
+  const MK_CLEF = { top: 'treble', bottom: 'bass' };
+  function mkPreview(midi, p){
+    if(!pianoInst || midi == null) return;
+    if(!audioReady(function(){ mkPreview(midi, p); })) return;
+    const ctx = ensureAudio();
+    voiceOf(MK_CLEF[p]).play(midi, ctx.currentTime + 0.02, { duration: 0.6, gain: gainFor(midi, 1) });
+  }
+  function mkTargetIdx(p){
+    const m = tpModule; let idx = m.lastEditedNoteIdx[p];
+    if(!(idx !== null && idx !== -1 && m.userPitch[p][idx])) idx = (m.activeNoteIdx[p] !== -1 && m.userPitch[p][m.activeNoteIdx[p]]) ? m.activeNoteIdx[p] : null;
+    return idx;
+  }
+  function mkSemi(d){
+    const m = tpModule, p = m.activePart, idx = mkTargetIdx(p); if(idx === null) return;
+    const q = m.userPitch[p][idx]; if(!q || !q.entered) return;
+    const t = getPitchFromObj(q) + d, sp = mkSpell(t, d, m.qKey);
+    if(!sp || sp.oct < 1 || sp.oct > 7) return;
+    const np = { step: sp.step, oct: sp.oct, acc: sp.acc, entered: true };
+    m.userPitch[p][idx] = np;
+    let k = idx; while(m.isNoteTiedToNext(p, k)){ if(k + 1 < m.userPitch[p].length) m.userPitch[p][k + 1] = Object.assign({}, np); k++; }
+    m.lastEditedNoteIdx[p] = idx; m.activeNoteIdx[p] = idx; m.currentOctave = np.oct; m.updateOctaveLabels();
+    m.pendingOp = null; m.showPendingOp(); m.updateUI(); mkPreview(t, p);
+  }
+  function mkMove(d){
+    const m = tpModule, p = m.activePart, total = m.getTotalNoteCount(p);
+    let i = (m.activeNoteIdx[p] === -1) ? (d > 0 ? -1 : total) : m.activeNoteIdx[p];
+    do { i += d; } while(i >= 0 && i < total && m.isNoteTiedToPrevious(p, i));
+    if(i < 0 || i >= total) return;
+    m.activeNoteIdx[p] = i; m.lastEditedNoteIdx[p] = null;
+    const q = m.userPitch[p][i]; if(q && q.entered){ m.currentOctave = q.oct; m.updateOctaveLabels(); }
+    m.updateUI();
+  }
+  function mkKey(e){
+    if(!mkEdit || e.altKey) return false;
+    const tg = e.target, tn = tg && tg.tagName;
+    if(tn === 'INPUT' || tn === 'TEXTAREA' || tn === 'SELECT' || (tg && tg.isContentEditable)) return false;
+    const m = tpModule; if(m.activeTab !== 'pitch') return false;
+    const ctl = e.ctrlKey || e.metaKey, k = e.key, p = m.activePart;
+    const sound = idx => { const q = idx !== null && m.userPitch[p][idx]; if(q && q.entered) mkPreview(getPitchFromObj(q), p); };
+    if(k === 'ArrowUp' || k === 'ArrowDown'){
+      const d = k === 'ArrowUp' ? 1 : -1;
+      if(ctl){ const idx = mkTargetIdx(p); m.shiftOctave(d); sound(idx); }
+      else mkSemi(d);
+      return true;
+    }
+    if(ctl) return false;
+    if(k === 'ArrowLeft' || k === 'ArrowRight'){ mkMove(k === 'ArrowRight' ? 1 : -1); return true; }
+    if(/^[a-gA-G]$/.test(k) && !e.shiftKey){
+      if(m.activeNoteIdx[p] === -1) return true;
+      m.inputPitch(k.toUpperCase()); sound(m.lastEditedNoteIdx[p]);
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener('keydown', function(e){ if(mkKey(e)) e.preventDefault(); });
+  function mkNotePos(seq, idx, bu){
+    let pos = 0, n = 0;
+    for(let i = 0; i < seq.length; i++){
+      const id = seq[i];
+      if(!id || id === 'placeholder' || !ALL_BLOCKS[id]){ if(n === idx) return pos; pos += bu; n += 1; continue; }
+      const L = ALL_BLOCKS[id].lengths;
+      for(let j = 0; j < L.length; j++){ if(n + j === idx) return pos; pos += L[j]; }
+      n += L.length;
+    }
+    return 0;
+  }
+  function mkPlay(fromSel){
+    const m = tpModule;
+    if(m.isPlaying){ window.tpStopAll(); return; }
+    if(!pianoInst) return;
+    if(!audioReady(function(){ mkPlay(fromSel); })) return;
+    const bu = m.meterType === 'simple' ? 4 : 6, sp = (60 / m.bpm) / (m.meterType === 'simple' ? 4 : 2), ap = m.activePart;
+    m.rebuildUserPitchArray('top'); m.rebuildUserPitchArray('bottom');
+    let P = 0;
+    if(fromSel){
+      if(m.activeTab === 'pitch'){ if(m.activeNoteIdx[ap] !== -1) P = mkNotePos(m.userSeq[ap], m.activeNoteIdx[ap], bu); }
+      else if(m.activeSlotIdx[ap] > 0) P = m.activeSlotIdx[ap] * bu;
+    }
+    const REST = { step: 'C', oct: -20, acc: 'n' };   // 還沒填的音高：算出負的 midi，下面當休止
+    const ctx = ensureAudio(), t0 = ctx.currentTime + 0.1;
+    let end = t0;
+    ['top', 'bottom'].forEach(function(p){
+      const pit = m.userPitch[p].map(q => (q && q.entered) ? q : REST), voice = voiceOf(MK_CLEF[p]);
+      let pos = 0;
+      buildVoiceEvents(m.userSeq[p], pit, m.userTie[p], bu, m.beatsPerBar).forEach(function(e){
+        const s = pos, f = pos + e.len; pos = f; if(f <= P) return;
+        const st = Math.max(s, P);
+        if(e.midi !== null && e.midi >= 0) voice.play(e.midi, t0 + (st - P) * sp, { duration: (f - st) * sp * 0.9, gain: gainFor(e.midi, 2) });
+        end = Math.max(end, t0 + (f - P) * sp);
+      });
+    });
+    if(end <= t0) return;
+    PianoEngine.holdUntil(ctx, end);
+    m.isPlaying = true; m.updatePlayBtn();
+    pendingTimers.push(setTimeout(() => { m.isPlaying = false; m.updatePlayBtn(); }, (end - ctx.currentTime) * 1000 + 100));
+  }
+  window.__mkSyncPlay = function(){
+    const a = document.getElementById('mkPlayAll'), b = document.getElementById('mkPlayFrom'); if(!a) return;
+    const on = tpModule.isPlaying;
+    a.textContent = on ? '■ 停止' : '▶ 播放'; b.textContent = on ? '■ 停止' : '▶ 從選中的音';
+    a.disabled = b.disabled = !pianoInst;
+  };
   /* 空白題目：調號選單（無調號或 24 個大小調）＋按鈕，放在「出題」下面 */
   function mkBlankInit(){
     const enter = document.getElementById('tp-enterBtn'); if(!enter || document.getElementById('mkBlankBtn')) return;

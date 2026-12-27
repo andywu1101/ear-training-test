@@ -260,7 +260,41 @@
     var keySpec = FIFTHS_KEY[String(ms[0].fifths || 0)];
     var time = ms[0].time;
     var pre1 = preWidth(clefs[0], time, keySpec), pre2 = preWidth(clefs[0], null, keySpec);
-    var showNotes = mode !== 'blank' || item.blankNotes;
+    /* v.116 填空、首音提示（節奏、單旋律、兩聲部）：
+       item.given＝每個譜表「題目給的拍」（全曲拍號，從 0 起算；沒有＝全部要填）；item.hint＝首音提示。
+       作答卷（mask）：照解答排版畫完整的譜，要填的音整個透明（符頭、符桿、符尾、符槓、臨時記號、附點、加線、三連音、連結線），
+       排版位置跟解答完全一樣；首音提示＝第一個音（在要填的拍裡時）只畫虛線空心符頭＋臨時記號（加線照畫）。
+       出題卡片的填空設定（opt.fillEdit）：要填的音畫成灰色，每一拍上面放可點的框。 */
+    var mask = mode === 'blank' && !item.blankNotes && !!(item.given || item.hint);
+    var fillEd = mode === 'key' && !!(opt && opt.fillEdit);
+    var showNotes = mode !== 'blank' || item.blankNotes || mask;
+    if (mask || fillEd) {
+      var tm = String(time || '4/4').split('/'), ta = parseInt(tm[0], 10) || 4, tb = parseInt(tm[1], 10) || 4;
+      var beatDiv = (tb === 8 && ta % 3 === 0) ? 36 : 96 / tb, bpb = Math.max(1, Math.round((ta * 96 / tb) / beatDiv));
+      var giv = [0, 1].map(function (si) { var g = {}; ((item.given || [])[si] || []).forEach(function (b) { g[b] = 1; }); return g; });
+      var firstOf = [null, null];
+      ms.forEach(function (m, mi) { (m.staves || []).forEach(function (src, si) {
+        var pos = 0;
+        src.forEach(function (nn) {
+          nn.__beat = mi * bpb + Math.floor(pos / beatDiv + 1e-6); pos += nn.div;
+          nn.__hid = !giv[si][nn.__beat];
+          if (!nn.rest && !firstOf[si]) firstOf[si] = nn;
+        });
+      }); });
+      ms.forEach(function (m) { (m.staves || []).forEach(function (src, si) { src.forEach(function (nn) {
+        nn.__hint = mask && !!item.hint && nn === firstOf[si] && nn.__hid;
+      }); }); });
+    }
+    var CLEAR = 'rgba(0,0,0,0)', GRAY = '#b4b4b4';
+    function styleNote(nn) {
+      if (mask && nn.__hid) {
+        nn.vf.setStyle({ fillStyle: CLEAR, strokeStyle: CLEAR });
+        if (!nn.__hint) nn.vf.setLedgerLineStyle({ fillStyle: CLEAR, strokeStyle: CLEAR });
+      } else if (fillEd && nn.__hid) {
+        nn.vf.setStyle({ fillStyle: GRAY, strokeStyle: GRAY }); nn.vf.setLedgerLineStyle({ fillStyle: GRAY, strokeStyle: GRAY });
+      }
+    }
+    function allHid(list) { return (mask || fillEd) && list.every(function (nn) { return nn.__hid; }); }
     var marks = (mode === 'key' && item.answers && item.answers.marks) ? item.answers.marks : [];
     var yT = (item.answers && item.answers.marks && item.answers.marks.length) ? 100 : 44;              // 找錯音的解答：上方要寫「應為 X」（最多兩排，交疊時上下錯開）
     var gapB = 100, H = yT + (nSt - 1) * gapB + 40 + (nSt > 1 ? 40 : 30);
@@ -273,23 +307,29 @@
       clefs.forEach(function (cl, si) {
         var src = ms[mi].staves[si] || [];
         if (!src.length) return;
-        var notes = src.map(function (nn) { return makeNote(nn, cl).setStave(sts[si]); });
-        /* 三連音要在放進 voice 之前建立 */
+        var notes = src.map(function (nn) { var sn = makeNote(nn, cl).setStave(sts[si]); styleNote(nn); return sn; });
+        /* 三連音要在放進 voice 之前建立（作答卷整組要填就不畫括號，但一定要建立：它會改音符的時值） */
         var tStart = -1;
         src.forEach(function (nn, i) {
           if (nn.tupStart) tStart = i;
           if (nn.tupStop && tStart >= 0) {
-            drawLater.push(new VF.Tuplet(notes.slice(tStart, i + 1), { num_notes: nn.tupNum || 3, notes_occupied: nn.tupNorm || 2, bracketed: true, location: si === 0 ? 1 : -1 }));
+            var tup = new VF.Tuplet(notes.slice(tStart, i + 1), { num_notes: nn.tupNum || 3, notes_occupied: nn.tupNorm || 2, bracketed: true, location: si === 0 ? 1 : -1 });
+            if (!(mask && allHid(src.slice(tStart, i + 1)))) drawLater.push(tup);
             tStart = -1;
           }
         });
         var total = src.reduce(function (s, nn) { return s + nn.div; }, 0) || 96;
         var v = new VF.Voice({ num_beats: total / 6, beat_value: 16 }).setMode(VF.Voice.Mode.SOFT).addTickables(notes);
-        var grp = null;
+        var grp = null, gsrc = null;
         src.forEach(function (nn, i) {
-          if (nn.beam === 'begin') grp = [notes[i]];
-          else if (nn.beam === 'continue' && grp) grp.push(notes[i]);
-          else if (nn.beam === 'end' && grp) { grp.push(notes[i]); drawLater.unshift(new VF.Beam(grp)); grp = null; }
+          if (nn.beam === 'begin') { grp = [notes[i]]; gsrc = [nn]; }
+          else if (nn.beam === 'continue' && grp) { grp.push(notes[i]); gsrc.push(nn); }
+          else if (nn.beam === 'end' && grp) {
+            grp.push(notes[i]); gsrc.push(nn);
+            var bm = new VF.Beam(grp);
+            if (allHid(gsrc)) bm.setStyle(mask ? { fillStyle: CLEAR, strokeStyle: CLEAR } : { fillStyle: GRAY, strokeStyle: GRAY });
+            drawLater.unshift(bm); grp = null;
+          }
         });
         voices.push({ v: v, st: sts[si], notes: notes });
         rec.push(function () { src.forEach(function (nn) { allNotes[si].push({ nn: nn, mi: mi }); if (si === 0) flat.push(nn); }); });
@@ -347,6 +387,8 @@
         built.voices.forEach(function (o) { o.v.draw(ctx, o.st); });
         built.drawLater.forEach(function (b) { b.setContext(ctx).draw(); });
         built.record();
+        if (mask) drawHints(host, mi);
+        if (fillEd) fillBoxes(sys, mi, sts, x, mW);
       }
       /* 換行用的點擊區（只在螢幕預覽） */
       if (opt && opt.interactive) {
@@ -371,6 +413,7 @@
       allNotes.forEach(function (list) {
         var pending = null;
         list.forEach(function (o) {
+          if (o.nn.tieStop && pending && mask && (pending.nn.__hid || o.nn.__hid)) pending = null;   // 作答卷：連到要填的音的連結線不畫
           if (o.nn.tieStop && pending) {
             var la = lineOf[pending.mi], lb = lineOf[o.mi];
             if (la === lb) drawTie(systems[la].__ctx, pending.nn.vf, o.nn.vf);
@@ -405,6 +448,51 @@
         overlay(sys, k, cx, y0 - 12 - labH * (row + 1) - row * 3, text, 'errlabel', 'center');
       });
     }
+    /* 首音提示：虛線空心符頭（不畫符桿、符尾、符槓、附點）＋臨時記號 */
+    function drawHints(host, mi) {
+      var svg = host.querySelector('svg'), NS = 'http://www.w3.org/2000/svg';
+      (ms[mi].staves || []).forEach(function (src) { src.forEach(function (nn) {
+        if (!nn.__hint || !nn.vf) return;
+        var b = nn.vf.getNoteHeadBeginX(), e = nn.vf.getNoteHeadEndX();
+        nn.vf.getYs().forEach(function (y) {
+          var el = document.createElementNS(NS, 'ellipse');
+          var cx = (b + e) / 2, rx = Math.max(4.2, (e - b) / 2 - 0.4);
+          el.setAttribute('cx', cx); el.setAttribute('cy', y); el.setAttribute('rx', rx); el.setAttribute('ry', 3.9);
+          el.setAttribute('transform', 'rotate(-20 ' + cx + ' ' + y + ')');
+          el.setAttribute('fill', 'none'); el.setAttribute('stroke', '#000'); el.setAttribute('stroke-width', '1.1'); el.setAttribute('stroke-dasharray', '2 1.4');
+          el.setAttribute('class', 'hint-head');
+          svg.appendChild(el);
+        });
+        /* 臨時記號：modifiers 群組裡依加入順序一個 path 一個記號；數量對得上才把臨時記號改回黑色 */
+        var g = svg.querySelector('[id="vf-' + nn.vf.getAttribute('id') + '"] .vf-modifiers'), mods = nn.vf.getModifiers();
+        if (g && g.children.length === mods.length) mods.forEach(function (m, i) { if (m.getCategory() === 'accidentals') g.children[i].setAttribute('fill', '#000'); });
+      }); });
+    }
+    /* 填空設定：每個譜表、每一拍（有音或休止符開始的拍）一個可點的框；要填的拍有底色 */
+    function fillBoxes(sys, mi, sts, x, mW) {
+      (ms[mi].staves || []).forEach(function (src, si) {
+        var bx = [];
+        src.forEach(function (nn) {
+          if (!nn.vf) return;
+          var accW = 0; nn.vf.getModifiers().forEach(function (m) { if (m.getCategory() === 'accidentals') accW = Math.max(accW, m.getWidth() + 2); });
+          var x0 = nn.vf.getNoteHeadBeginX() - accW - 4, last = bx[bx.length - 1];
+          if (last && last.beat === nn.__beat) { last.x0 = Math.min(last.x0, x0); return; }
+          bx.push({ beat: nn.__beat, x0: x0, hid: nn.__hid });
+        });
+        var st = sts[si], y0 = st.getYForLine(0) - 22, y1 = st.getYForLine(4) + 22;
+        bx.forEach(function (o, i) {
+          var x0 = i ? Math.max(o.x0, bx[i - 1].x1 + 1) : Math.max(o.x0, x + 2);
+          o.x1 = (i < bx.length - 1 ? bx[i + 1].x0 - 1 : x + mW - 5); o.x0 = x0;
+          var h = document.createElement('div');
+          h.className = 'fillhit' + (o.hid ? ' hid' : '');
+          h.title = o.hid ? '要學生填（點一下改成題目給的）' : '題目給的（點一下改成要學生填）';
+          h.style.left = (o.x0 * k) + 'px'; h.style.top = (y0 * k) + 'px';
+          h.style.width = (Math.max(6, o.x1 - o.x0) * k) + 'px'; h.style.height = ((y1 - y0) * k) + 'px';
+          h.onclick = function () { opt.fillEdit(si, o.beat); };
+          sys.appendChild(h);
+        });
+      });
+    }
     function drawTie(ctx, a, b) {
       var t = new VF.StaveTie({ first_note: a, last_note: b, first_indices: [0], last_indices: [0] });
       t.setDirection((a || b).getStemDirection());
@@ -432,7 +520,7 @@
       svg.setAttribute('viewBox', '0 ' + (-offTop) + ' ' + W + ' ' + newH);
       svg.setAttribute('height', (newH * k).toFixed(2)); svg.style.height = (newH * k).toFixed(2) + 'px';
       sys.style.height = (newH * k) + 'px';
-      if (offTop) sys.querySelectorAll('.ov, .barhit').forEach(function (el) { el.style.top = (parseFloat(el.style.top) + offTop * k) + 'px'; });
+      if (offTop) sys.querySelectorAll('.ov, .barhit, .fillhit').forEach(function (el) { el.style.top = (parseFloat(el.style.top) + offTop * k) + 'px'; });
     });
     return systems;
   }

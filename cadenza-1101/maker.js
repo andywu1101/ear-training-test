@@ -202,10 +202,14 @@
 
   /* ---------- 預覽卡片 ---------- */
   var card = null;   // { cand, replaceId }
-  function openCard(cand, replaceId, label) {
-    card = { cand: cand, replaceId: replaceId };
+  function openCard(cand, replaceId, label, fillMode) {
+    card = { cand: cand, replaceId: replaceId, fillMode: !!fillMode && !!EDITABLE[cand.type] };
     $('cardTitle').textContent = (label || (replaceId ? '重抽：' : '預覽：')) + cand.title;
     $('cardEdit').style.display = EDITABLE[cand.type] ? '' : 'none';
+    $('cardFill').style.display = EDITABLE[cand.type] ? '' : 'none';
+    $('cardHintWrap').style.display = HINTABLE[cand.type] ? '' : 'none';
+    $('cardHint').checked = !!cand.hint;
+    syncFillUi();
     $('cardAdd').textContent = replaceId ? '✓ 取代原題' : '＋ 加入考卷';
     $('noPreviewCard').checked = !!paper.noPreview;
     drawCardScore();
@@ -216,10 +220,53 @@
     var box = $('cardScore'); box.innerHTML = '';
     var d = Engrave.DENSITY.std, c = Object.assign({}, card.cand);
     c.measures = null;
-    var el = Engrave.renderItem(c, 'key', d, { item: '', cell: 1 }, null);
+    var el = Engrave.renderItem(c, 'key', d, { item: '', cell: 1 }, card.fillMode ? { fillEdit: toggleGiven } : null);
     el.querySelector('.item-title').remove();
     box.appendChild(el);
   }
+  /* ===== v.116 填空設定、首音提示（作者 2026-12-27）=====
+     it.given＝[上譜表, 下譜表] 題目給的拍（全曲拍號，從 0 起算）；沒有或 null＝全部要填（一般聽寫）。
+     it.hint＝首音提示（單旋律、兩聲部）。兩者只影響作答卷（engrave.js），解答照常；跟著題目存、重抽與編輯譜例保留。 */
+  var HINTABLE = { melody: 1, twopart: 1 };
+  function beatTotal(c) {
+    var d = c.data || {}, bpb = d.beatsPerBar;
+    if (!bpb && d.meter) { var a = parseInt(d.meter.split('/')[0], 10); bpb = d.meterType === 'compound' ? a / 3 : a; }
+    return { n: (d.barsCount || 0) * (bpb || 1), bpb: bpb || 1, staves: c.type === 'twopart' ? 2 : 1 };
+  }
+  function givenCount(c) { return (c.given || []).reduce(function (s, a) { return s + (a ? a.length : 0); }, 0); }
+  function syncFillUi() {
+    if (!card) return;
+    var c = card.cand, g = givenCount(c);
+    $('cardFill').textContent = card.fillMode ? '▦ 填空設定中…' : (g ? '▦ 填空：給 ' + g + ' 拍' : '▦ 填空設定');
+    $('cardFill').classList.toggle('primary', card.fillMode);
+    $('cardFillBar').classList.toggle('on', card.fillMode);
+  }
+  function toggleGiven(si, beat) {
+    var c = card.cand, g = c.given ? c.given.map(function (a) { return (a || []).slice(); }) : [[], []];
+    while (g.length < 2) g.push([]);
+    var i = g[si].indexOf(beat);
+    if (i >= 0) g[si].splice(i, 1); else { g[si].push(beat); g[si].sort(function (a, b) { return a - b; }); }
+    c.given = (g[0].length || g[1].length) ? g : null;
+    drawCardScore(); syncFillUi();
+  }
+  function quickFill(kind) {
+    var c = card.cand, t = beatTotal(c), g = [[], []];
+    for (var si = 0; si < t.staves; si++) {
+      var all = []; for (var b = 0; b < t.n; b++) all.push(b);
+      if (kind === 'show') g[si] = all;
+      else if (kind === 'first') g[si] = all.filter(function (b) { return b % t.bpb === 0; });
+      else if (kind === 'half') {
+        var sh = all.slice(); for (var j = sh.length - 1; j > 0; j--) { var r = Math.floor(Math.random() * (j + 1)), tmp = sh[j]; sh[j] = sh[r]; sh[r] = tmp; }
+        g[si] = sh.slice(0, Math.floor(all.length / 2)).sort(function (a, b) { return a - b; });   // 留一半給學生看、一半要填
+      }
+    }
+    c.given = (g[0].length || g[1].length) ? g : null;
+    drawCardScore(); syncFillUi();
+  }
+  $('cardFill').onclick = function () { card.fillMode = !card.fillMode; drawCardScore(); syncFillUi(); };
+  $('cardFillDone').onclick = function () { card.fillMode = false; drawCardScore(); syncFillUi(); };
+  Array.prototype.forEach.call(document.querySelectorAll('#cardFillBar [data-fill]'), function (b) { b.onclick = function () { quickFill(b.dataset.fill); }; });
+  $('cardHint').onchange = function (e) { card.cand.hint = e.target.checked; };
   function resetCardAudio() {
     var a = $('cardAudio'); a.pause(); a.removeAttribute('src'); a.style.display = 'none';
     $('cardPlay').style.display = ''; $('cardMsg').textContent = ''; $('cardMsg').className = 'msg';
@@ -257,7 +304,8 @@
       var w = await waitFrame(c.type);
       var data = await w.__maker.regen(c.snapshot);   // 聖詠和聲的 regen 回傳 Promise
       var n = buildCandidate(w, c.type, data, c.snapshot, autoTitleOf(w, data, c));
-      card.cand = n; drawCardScore(); resetCardAudio();
+      n.hint = c.hint; n.given = c.given;   // v.116：首音提示、填空設定保留（小節數、拍號不變）
+      card.cand = n; drawCardScore(); resetCardAudio(); syncFillUi();
       $('cardTitle').textContent = (card.replaceId ? '重抽：' : '預覽：') + n.title;   // v112.8：重抽後標題跟著換
     } catch (e) { $('cardMsg').textContent = '重抽失敗：' + e.message; $('cardMsg').className = 'msg err'; }
   }
@@ -266,6 +314,15 @@
      左邊練習頁切到作答畫面載入這一題，用作答介面修改；完成後重新產生譜例、音檔，回到預覽卡片（列表上的題目＝「取代原題」）。
      標題：自動標題加「（已編輯）」；作者改過的標題保留。 */
   var EDITABLE = { rhythm: 1, melody: 1, twopart: 1 };
+  /* 編輯譜例時，焦點在外框（例如剛按完「✎ 編輯譜例」）收到的鍵盤操作轉給編輯中的練習頁（↑↓←→、音名、Ctrl／⌘＋↑↓） */
+  var editWin = null;
+  document.addEventListener('keydown', function (e) {
+    if (!editWin) return;
+    try {
+      if (!editWin.document.body.classList.contains('maker-editing')) { editWin = null; return; }
+      if (editWin.__maker && editWin.__maker.key && editWin.__maker.key(e)) e.preventDefault();
+    } catch (er) { editWin = null; }
+  });
   async function startEdit(c, replaceId) {
     var w;
     try { w = await waitFrame(c.type); } catch (e) { alert(e.message); return; }
@@ -274,16 +331,18 @@
     if (isM()) setMTab('make'); else if (view !== 'edit') setView('edit');
     showTab(c.type);
     flash('在左邊修改，改好按「✔ 完成編輯」');
+    editWin = w;
     w.__maker.edit(c.data, function (data) {
+      editWin = null;
       var base = String(c.autoTitle || c.title).replace(/（已編輯）$/, '');
       var auto = base + '（已編輯）';
       var n;
       try { n = buildCandidate(w, c.type, data, c.snapshot, auto); } catch (e) { alert('編輯失敗：' + e.message); return; }
-      n.edited = true;
+      n.edited = true; n.hint = c.hint; n.given = c.given;
       if (c.autoTitle != null && c.title !== c.autoTitle) n.title = c.title;   // 作者改過的標題保留
       if (c.id && !replaceId) n.id = c.id;
       openCard(n, replaceId, '編輯：');
-    }, function () { if (!replaceId || c.id !== replaceId) openCard(c, replaceId); });
+    }, function () { editWin = null; if (!replaceId || c.id !== replaceId) openCard(c, replaceId); });
   }
   $('cardEdit').onclick = function () { var c = card.cand, r = card.replaceId; startEdit(c, r); };
   $('cardPlay').onclick = async function () {
@@ -388,6 +447,12 @@
         info.textContent = it.layout === 'cells' ? (it.data.questions.length + ' 格') : ((it.layout === 'grand' || it.layout === 'chorale') ? (it.answers && it.answers.key ? it.answers.key.replace('：', '') : '') : '');
         var rg = btn('🔄', '重抽', function () { if (it.edited) ask('重抽會放棄你的修改，確定嗎？', function () { regenItem(it); }); else regenItem(it); });   // v.116
         var ed = EDITABLE[it.type] ? btn('✎', '編輯譜例', function () { startEdit(it, it.id); }) : null;
+        /* v.116 填空設定：開預覽卡片直接進填空設定（按「✓ 取代原題」才存） */
+        var fl = EDITABLE[it.type] ? btn('▦', givenCount(it) ? '填空設定（給 ' + givenCount(it) + ' 拍）' : '填空設定', function () {
+          var c = Object.assign({}, it); c.measures = null; c.given = it.given ? JSON.parse(JSON.stringify(it.given)) : it.given;
+          openCard(c, it.id, '填空：', true);
+        }) : null;
+        if (fl && givenCount(it)) fl.classList.add('on');
         var del = btn('🗑', '刪除', function () { ask('刪除第 ' + o.num + ' 題「' + it.title + '」？', function () { paper.items.splice(paper.items.indexOf(it), 1); save(); renderList(); }); });
         var extra = [];
         /* 每行小節數（節奏、單旋律）：自動／1～4；點過小節線就是「自訂」 */
@@ -477,6 +542,18 @@
         /* v111：四部和聲、聖詠和聲的音色（鋼琴／管風琴），做法相同 */
         var TIMBRES = (it.type === 'melody' || it.type === 'twopart' || it.type === 'pitcherr') ? [['piano', '鋼琴'], ['winds', '長笛／低音管']]
                     : (it.type === 'fourpart' || it.type === 'chorale') ? [['piano', '鋼琴'], ['organ', '管風琴']] : null;
+        /* v.116 首音提示（單旋律、兩聲部；只影響作答卷） */
+        if (HINTABLE[it.type]) {
+          var hs = document.createElement('span'); hs.className = 'seg it-seg'; hs.title = '首音提示（作答卷第一個音畫虛線符頭）';
+          var hl = document.createElement('span'); hl.textContent = '首音提示'; hl.style.cssText = 'font-size:12px; margin-right:4px; color:#555;'; hs.appendChild(hl);
+          [[true, '開'], [false, '關']].forEach(function (o2) {
+            var hb = document.createElement('button'); hb.type = 'button'; hb.textContent = o2[1];
+            if (!!it.hint === o2[0]) hb.classList.add('on');
+            hb.onclick = function () { if (!!it.hint === o2[0]) return; it.hint = o2[0]; save(); renderList(); };
+            hs.appendChild(hb);
+          });
+          hs.dataset.row = 'r3'; extra.push(hs);
+        }
         if (TIMBRES) {
           /* v112.6：樂器改成一顆按鈕「樂器：鋼琴 ▾」，點下去用系統內建的列表選（之後新增音色只要加進 TIMBRES）。
              四部和聲、聖詠和聲的樂器放到下一行（前面有作答卷樣式） */
@@ -512,7 +589,7 @@
         extra.forEach(function (x) { (x.dataset.row === 'r2' ? r2 : r3).appendChild(x); });
         if (r2.children.length) set.appendChild(r2);
         set.appendChild(r3);
-        var acts = document.createElement('div'); acts.className = 'it-acts'; if (ed) acts.appendChild(ed); acts.appendChild(rg); acts.appendChild(del);
+        var acts = document.createElement('div'); acts.className = 'it-acts'; if (ed) acts.appendChild(ed); if (fl) acts.appendChild(fl); acts.appendChild(rg); acts.appendChild(del);
         [r1, set, acts].forEach(function (x) { row.appendChild(x); });
         grip.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') return; e.preventDefault(); touchDrag(e, row, it, grip); });
         grip.onmousedown = function () { row.draggable = true; };
@@ -579,6 +656,7 @@
       var w = await waitFrame(it.type);
       var data = await w.__maker.regen(it.snapshot);
       var c = buildCandidate(w, it.type, data, it.snapshot, autoTitleOf(w, data, it));
+      c.hint = it.hint; c.given = it.given;   // v.116
       busy(null); openCard(c, it.id);
     } catch (e) { busy(null); alert('重抽失敗：' + e.message); }
   }
@@ -1108,6 +1186,7 @@
         c.section = s.section || c.section;
         c.pageBreak = !!s.pageBreak; c.breaks = s.breaks || null; c.perLine = s.perLine || null;
         c.score = s.score != null ? s.score : null;
+        if (s.hint) c.hint = true;   // v.116：首音提示跟著模板（填空內容不跟：題目重新出）
         return c;
       };
     });
@@ -1133,7 +1212,7 @@
       /* 標題沒改過（＝自動標題）就不存死：四部和聲的調、找錯音的拍號等，重新出題後要跟著新題目 */
       var edited = it.autoTitle != null && it.title !== it.autoTitle;
       items.push({ type: it.type, section: it.section, snapshot: it.snapshot, title: edited ? it.title : null, autoTitle: it.autoTitle || it.title, pageBreak: !!it.pageBreak,
-                   breaks: it.breaks || null, perLine: it.perLine || null, bpm: it.data.bpm || null, score: it.score != null ? it.score : null });
+                   breaks: it.breaks || null, perLine: it.perLine || null, bpm: it.data.bpm || null, score: it.score != null ? it.score : null, hint: !!it.hint });
     }); });
     var tpl = { name: name, savedAt: Date.now(), items: items,
                 sectionNames: JSON.parse(JSON.stringify(paper.sectionNames)), sectionScores: JSON.parse(JSON.stringify(paper.sectionScores)) };

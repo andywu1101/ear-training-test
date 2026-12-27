@@ -1811,6 +1811,7 @@ function showPage(pageId) {
     },
 
     updatePlayBtn: function() {
+      if (window.__mkSyncPlay) window.__mkSyncPlay();
       const b = document.getElementById('rhy-playBtn');
       if (this.testSession.isRunning) { b.textContent = `測驗播放中 (剩餘 ${this.testSession.replaysLeft} 次)`; b.disabled = true; }
       else if (this.isPlaying) { b.textContent = '🔊 播放中...'; b.disabled = true; }
@@ -2288,10 +2289,13 @@ function showPage(pageId) {
     if(document.getElementById('mkEditBar')) return;
     const bar = document.createElement('div'); bar.id = 'mkEditBar'; bar.className = 'mk-editbar';
     bar.innerHTML = '<span class="mk-edit-title">✏️ 編輯譜例</span><span class="mk-edit-msg" id="mkEditMsg"></span>' +
+      '<button class="action-btn" id="mkPlayAll">▶ 播放</button><button class="action-btn" id="mkPlayFrom">▶ 從選中的拍</button>' +
       '<button class="action-btn" id="mkEditCancel">取消</button><button class="action-btn btn-submit" id="mkEditDone">✔ 完成編輯</button>';
     const top = document.querySelector('#pageRhyPractice .practice-top-fixed'); top.insertBefore(bar, top.firstChild);
     document.getElementById('mkEditCancel').onclick = () => mkEditEnd(false);
     document.getElementById('mkEditDone').onclick = () => mkEditEnd(true);
+    document.getElementById('mkPlayAll').onclick = () => mkPlay(false);
+    document.getElementById('mkPlayFrom').onclick = () => mkPlay(true);
   }
   function mkEditStart(data, done, cancel){
     if(mkEdit) mkEditEnd(false, true);
@@ -2310,6 +2314,7 @@ function showPage(pageId) {
     mkEditBarInit(); document.getElementById('mkEditMsg').textContent = '';
     document.body.classList.add('maker-editing');
     m.renderKeypad(); showPage('rhy-practice');
+    window.__mkSyncPlay();
     setTimeout(() => m.updateUI(), 150);
   }
   function mkEditEnd(ok, silent){
@@ -2322,6 +2327,7 @@ function showPage(pageId) {
       data.edited = true; if(e.timbre) data.timbre = e.timbre;
     }
     MK_EDIT_KEEP.forEach(k => { m[k] = e.keep[k]; }); m.selectedPatterns = e.keep.selectedPatterns;
+    window.rhyStopAll();
     mkEdit = null; document.body.classList.remove('maker-editing');
     showPage('rhy-settings');
     if(silent) return;
@@ -2332,6 +2338,33 @@ function showPage(pageId) {
     for(let i = 0; i < m.userSeq.length; i++) if(m.userSeq[i] === 'placeholder') return '第 ' + barOf(i) + ' 小節的節奏還沒填完';
     return null;
   }
+  /* ===== v.116 出考卷編輯：播放（作者 2026-12-27）=====
+     編輯列：▶ 播放（從頭）、▶ 從選中的音（從框住的拍開始）；不加預備拍、不扣播放次數；還沒填的拍子當休止；播放中再按＝停止。 */
+  function mkPlay(fromSel){
+    const m = rhyModule;
+    if(m.isPlaying){ window.rhyStopAll(); return; }
+    if(!pianoInst) return;
+    if(!audioReady(function(){ mkPlay(fromSel); })) return;
+    const bu = m.meterType === 'simple' ? 4 : 6, sp = (60 / m.bpm) / (m.meterType === 'simple' ? 4 : 2);
+    const P = (fromSel && m.activeSlotIdx > 0) ? m.activeSlotIdx * bu : 0;
+    const ctx = ensureAudio(), t0 = ctx.currentTime + 0.1;
+    let pos = 0, end = t0;
+    buildPlayEvents(m.userSeq, m.userTie, m.pitchMode, m.lockedStartPitch, bu, m.beatsPerBar).forEach(function(e){
+      const s = pos, f = pos + e.len; pos = f; if(f <= P) return;
+      const st = Math.max(s, P);
+      if(e.midi !== null) pianoInst.play(e.midi, t0 + (st - P) * sp, { duration: (f - st) * sp * 0.9, gain: 3.5 });
+      end = t0 + (f - P) * sp;
+    });
+    if(end <= t0) return;
+    m.isPlaying = true; m.updatePlayBtn();
+    pendingTimers.push(setTimeout(() => { m.isPlaying = false; m.updatePlayBtn(); }, (end - ctx.currentTime) * 1000 + 100));
+  }
+  window.__mkSyncPlay = function(){
+    const a = document.getElementById('mkPlayAll'), b = document.getElementById('mkPlayFrom'); if(!a) return;
+    const on = rhyModule.isPlaying;
+    a.textContent = on ? '■ 停止' : '▶ 播放'; b.textContent = on ? '■ 停止' : '▶ 從選中的拍';
+    a.disabled = b.disabled = !pianoInst;
+  };
   /* 空白題目：調號選單（無調號或 24 個大小調）＋按鈕，放在「出題」下面 */
   function mkBlankInit(){
     const enter = document.getElementById('rhy-enterBtn'); if(!enter || document.getElementById('mkBlankBtn')) return;

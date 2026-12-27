@@ -258,6 +258,13 @@
   .pv-range{ width:110px; }
   .pv-bpm{ font-size:11.5px; color:var(--ink-soft); min-width:44px; }
   .barhit{ position:absolute; width:12px; cursor:pointer; border-radius:3px; }
+  .fillhit{ position:absolute; cursor:pointer; border-radius:4px; }
+  .fillhit:hover{ outline:1.5px solid rgba(51,65,92,.45); }
+  .fillhit.hid{ background:rgba(232,150,50,.16); }
+  .fill-bar{ display:none; flex-wrap:wrap; gap:6px; align-items:center; }
+  .fill-bar.on{ display:flex; }
+  .fill-tip{ font-size:12.5px; color:#555; width:100%; }
+  .fill-hid{ background:rgba(232,150,50,.16); color:#888; padding:0 3px; border-radius:3px; font-weight:400; }
   .barhit:hover{ background:rgba(51,65,92,.18); }
   .barhit.at-break{ background:rgba(51,65,92,.08); }
   .auto-break{ position:absolute; right:0; top:0; font-size:11px; color:var(--wrong); }
@@ -386,6 +393,7 @@
   .it .it-seg button{ font-size:13px; height:26px; padding:0 10px; }
   .it-acts{ display:flex; gap:8px; margin-top:8px; }
   .it-acts .ib{ border:1px solid var(--panel-border); background:#fff; border-radius:7px; height:30px; padding:0 10px; font-size:15px; }
+  .it-acts .ib.on{ background:#fff3e0; border-color:#e8b06a; }
   body.m .it{ padding:12px 14px; }
   body.m .it-r1 > input{ flex:1; min-width:0; font-size:15px; font-weight:600; }
   body.m .it-set{ display:block; margin-top:6px; }
@@ -536,9 +544,19 @@
     <div class="row">
       <button class="tb-btn primary" id="cardAdd">＋ 加入考卷</button>
       <button class="tb-btn" id="cardEdit">✎ 編輯譜例</button>
+      <button class="tb-btn" id="cardFill">▦ 填空設定</button>
       <button class="tb-btn" id="cardRegen">🔄 重抽</button>
       <button class="tb-btn" id="cardCancel">取消</button>
     </div>
+    <div class="row fill-bar" id="cardFillBar">
+      <span class="fill-tip">點譜上的拍子切換：<b class="fill-hid">底色＋灰色</b>＝要學生填，黑色＝題目給的</span>
+      <button class="tb-btn" data-fill="hide">全部隱藏</button>
+      <button class="tb-btn" data-fill="show">全部顯示</button>
+      <button class="tb-btn" data-fill="first">只留每小節第一拍</button>
+      <button class="tb-btn" data-fill="half">隨機隱藏一半</button>
+      <button class="tb-btn primary" id="cardFillDone">完成填空設定</button>
+    </div>
+    <label class="chk" id="cardHintWrap"><input type="checkbox" id="cardHint"> 首音提示（作答卷的第一個音畫虛線符頭）</label>
     <label class="chk"><input type="checkbox" id="noPreviewCard"> 下次直接加入，不預覽</label>
   </div>
 </div>
