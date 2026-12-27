@@ -10,8 +10,8 @@
     { id: 'interval', label: '音程', page: 'interval-trainer.html', on: true },
     { id: 'chord', label: '和絃', page: 'chord-trainer.html', on: true },
     { id: 'rhythm', label: '節奏', page: 'rhythm-trainer.html', on: true },
-    { id: 'melody', label: '單旋律', page: 'melody-trainer.html', on: true },
-    { id: 'twopart', label: '兩聲部', page: 'two-part-trainer.html', on: true },
+    { id: 'melody', label: '單旋律', page: 'melody-trainer.html', on: true, isNew: true },   // v.116：有調性旋律 New!
+    { id: 'twopart', label: '兩聲部', page: 'two-part-trainer.html', on: true, isNew: true },
     { id: 'pitcherr', label: '找錯音', page: 'pitch-error-trainer.html', on: true },
     { id: 'pitchstack', label: '音堆', page: 'pitch-stack-trainer.html', on: true },
     { id: 'fourpart', label: '四部和聲', page: 'four-part-trainer.html', on: true },
@@ -149,6 +149,7 @@
     TYPES.forEach(function (t) {
       var b = document.createElement('button');
       b.textContent = t.label; b.dataset.t = t.id; b.disabled = !t.on;
+      if (t.isNew) { var nw = document.createElement('span'); nw.className = 'tab-new'; nw.textContent = 'New!'; b.appendChild(nw); }
       if (!t.on) b.title = '之後的階段才會開放';
       b.onclick = function () { showTab(t.id); };
       $('tabs').appendChild(b);

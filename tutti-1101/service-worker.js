@@ -6,7 +6,7 @@ const APP_SHELL = [
   './index.html',
   './exam.html',
   './exam-common.js',
-  './settings-memory.js',   // v.116
+  './settings-memory.js', './tonal-engine.js',   // v.116
   './chord-trainer.html',
   './interval-trainer.html',
   './rhythm-trainer.html',

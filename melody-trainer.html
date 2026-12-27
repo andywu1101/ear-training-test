@@ -23,6 +23,7 @@
 <script>window.Soundfont||document.write('<script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"><\/script>');</script>
 <script src="piano-engine.js"></script>
 <script src="settings-memory.js"></script>
+<script src="tonal-engine.js"></script>
 <script src="audio-export.js"></script>
 <script src="sheet-export.js"></script>
 <script src="export-menu.js"></script>
@@ -56,6 +57,8 @@
   .subtitle { color: var(--ink-soft); font-size: 13.5px; margin: 0 0 20px; line-height: 1.5; }
 
   .switch-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+  /* v.116：新功能旁的紅色 New!（同聖詠和聲的音色 New!） */
+  .opt-new { color: #e53935; font-weight: 800; font-size: 0.72em; margin-left: 4px; vertical-align: super; letter-spacing: 0.02em; }
   .switch-group { display: flex; flex-direction: column; gap: 8px; }
   .switch-group-label { font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); font-weight: 700; }
   .switch-btns { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -117,7 +120,7 @@
 
   /* 音高鍵盤 */
   .pitch-keypad { display: flex; flex-direction: column; gap: 8px; max-width: 500px; margin: 0 auto; padding-bottom: 40px; }
-  .pitch-row-acc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .pitch-row-acc { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .pitch-row-notes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .pitch-row-notes3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .pitch-row-oct { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
@@ -270,7 +273,7 @@
     </div>
 
     <h1>單旋律曲調 — 設定</h1>
-    <p class="subtitle">訓練對單旋律樂句的音高與節奏記憶，支援無升降記號隨機無調性出題，以臨時記號作答。</p>
+    <p class="subtitle">訓練對單旋律樂句的音高與節奏記憶，可選擇無調性或有調性（含調號）出題，以臨時記號作答。</p>
 
     <div class="switch-row">
       <div class="switch-group">
@@ -307,6 +310,50 @@
           <button class="mode-btn" data-meter="3/8" data-type="compound">3/8</button>
           <button class="mode-btn" data-meter="6/8" data-type="compound">6/8</button>
           <button class="mode-btn" data-meter="12/8" data-type="compound">12/8</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- v.116：有調性旋律、同音重複 -->
+    <div class="switch-row">
+      <div class="switch-group">
+        <div class="switch-group-label">調性</div>
+        <div class="switch-btns" id="mel-tonalSwitch">
+          <button class="mode-btn active" data-tonal="off">無調性</button>
+          <button class="mode-btn" data-tonal="on">有調性<span class="opt-new">New!</span></button>
+        </div>
+      </div>
+      <div class="switch-group">
+        <div class="switch-group-label">同音重複<span class="opt-new">New!</span></div>
+        <div class="switch-btns" id="mel-repeatSwitch">
+          <button class="mode-btn active" data-repeat="on">開啟</button>
+          <button class="mode-btn" data-repeat="off">關閉</button>
+        </div>
+      </div>
+    </div>
+    <div class="switch-row" id="mel-tonalOptions" style="display:none;">
+      <div class="switch-group">
+        <div class="switch-group-label">調號</div>
+        <div class="switch-btns" id="mel-krangeSwitch">
+          <button class="mode-btn" data-krange="2">兩個升降內</button>
+          <button class="mode-btn" data-krange="3">三個升降內</button>
+          <button class="mode-btn active" data-krange="all">全部</button>
+        </div>
+      </div>
+      <div class="switch-group">
+        <div class="switch-group-label">大小調</div>
+        <div class="switch-btns" id="mel-kmodeSwitch">
+          <button class="mode-btn" data-kmode="major">僅大調</button>
+          <button class="mode-btn" data-kmode="minor">僅小調</button>
+          <button class="mode-btn active" data-kmode="both">全部</button>
+        </div>
+      </div>
+      <div class="switch-group">
+        <div class="switch-group-label">難度 <span id="mel-levelNote" style="color:var(--ink-soft); font-weight:400;"></span></div>
+        <div class="switch-btns" id="mel-levelSwitch">
+          <button class="mode-btn active" data-level="1">Lv.1 無變化音</button>
+          <button class="mode-btn" data-level="2">Lv.2 近系調變化音</button>
+          <button class="mode-btn" data-level="3">Lv.3 其他變化音</button>
         </div>
       </div>
     </div>
@@ -401,9 +448,10 @@
       <div id="panel-pitch" style="display:none;">
         <div class="pitch-keypad">
           <div class="pitch-row-acc">
-            <button class="p-btn acc-btn" id="acc-b" onclick="melModule.setAccidental('b')">♭ 降</button>
-            <button class="p-btn acc-btn active" id="acc-n" onclick="melModule.setAccidental('n')">♮ 還原</button>
-            <button class="p-btn acc-btn" id="acc-s" onclick="melModule.setAccidental('#')">♯ 升</button>
+            <button class="p-btn acc-btn" id="acc-dn" onclick="melModule.accOp({t:'shift',d:-1})">↓ 降低</button>
+            <button class="p-btn acc-btn" id="acc-nat" onclick="melModule.accOp({t:'nat'})">♮ 還原</button>
+            <button class="p-btn acc-btn" id="acc-up" onclick="melModule.accOp({t:'shift',d:1})">↑ 升高</button>
+            <button class="p-btn acc-btn" id="acc-key" onclick="melModule.accOp({t:'key'})">回本調</button>
           </div>
           <div class="pitch-row-notes">
             <button class="p-btn note-btn" onclick="melModule.inputPitch('C')">C<span>Do</span></button>
@@ -897,6 +945,8 @@ function showPage(pageId) {
     let midi = (pObj.oct + 1) * 12 + NOTE_TO_SEMI[pObj.step];
     if(pObj.acc === '#') midi += 1;
     else if(pObj.acc === 'b') midi -= 1;
+    else if(pObj.acc === '##') midi += 2;   // v.116：有調性旋律可能有重升、重降
+    else if(pObj.acc === 'bb') midi -= 2;
     return midi;
   }
 
@@ -910,6 +960,15 @@ function showPage(pageId) {
     let step = pObj.step.toUpperCase();
     let acc = pObj.acc || 'n';
     let needsAcc = false;
+
+    /* v.116 有調性：狀態表帶調號（__key），依「音名＋八度」記錄本小節的升降，
+       和調號（或本小節前面同一個音）一樣就不畫；下一小節不畫提醒記號。 */
+    if (measureAccState.__key) {
+      const k = step + pObj.oct;
+      const cur = Object.prototype.hasOwnProperty.call(measureAccState, k) ? measureAccState[k] : measureAccState.__key[step];
+      if (acc !== cur) { note.addAccidental(0, new VF.Accidental(acc)); measureAccState[k] = acc; }
+      return;
+    }
 
     if (acc === 'n') {
       if (measureAccState[step] && measureAccState[step] !== 'n') needsAcc = true;
@@ -1066,7 +1125,10 @@ function showPage(pageId) {
   function renderMainStaff(containerId, seq, pitchArray, interactive = false, correctSeq = null, correctPitch = null, clef = 'treble', activeTab = 'rhythm', activeSlot = 0, activeNote = 0, ctxOverride = null, tieAcross = null, correctTie = null) {
     try {
       const container = document.getElementById(containerId); if (!container) return;
-      const cfg = ctxOverride || { barsCount: melModule.barsCount, beatsPerBar: melModule.beatsPerBar, meter: melModule.meter, meterType: melModule.meterType };
+      const cfg = ctxOverride || { barsCount: melModule.barsCount, beatsPerBar: melModule.beatsPerBar, meter: melModule.meter, meterType: melModule.meterType, key: melModule.qKey };
+      /* v.116：有調性的題目畫調號，第一小節依升降記號數加寬 */
+      const keyMap = (cfg.key && window.TonalEngine) ? TonalEngine.keyAccMap(cfg.key) : null;
+      const keyW = cfg.key ? Math.abs(cfg.key.sig) * 11 + (cfg.key.sig ? 8 : 0) : 0;
       const outerContainer = document.getElementById('staffContainerOuter');
       const innerWrapper = document.getElementById('staffInnerWrapper');
       let currentScrollLeft = 0;
@@ -1079,11 +1141,11 @@ function showPage(pageId) {
       const _refSeqs = [seq, correctSeq];
       if(interactive && melModule && melModule.questionSeq) _refSeqs.push(melModule.questionSeq);
       const minMeasureWidth = Math.max(240, maxNotesPerBar(_refSeqs, cfg.beatsPerBar) * NOTE_W);
-      const requiredWidth = (minMeasureWidth * cfg.barsCount) + 70;  // +10：終止線較寬，右側多留空間
+      const requiredWidth = (minMeasureWidth * cfg.barsCount) + 70 + keyW;  // +10：終止線較寬，右側多留空間
       const totalWidth = requiredWidth; const usableWidth = totalWidth - 10;
       const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG); renderer.resize(totalWidth, 130);
       const ctx = renderer.getContext();
-      let xPos = 5; const barWidth = (usableWidth - 60) / cfg.barsCount;
+      let xPos = 5; const barWidth = (usableWidth - 60 - keyW) / cfg.barsCount;
 
       let bars = []; let currentBar = []; let currentBeats = 0;
       seq.forEach(id => {
@@ -1113,9 +1175,9 @@ function showPage(pageId) {
       }
 
       for(let b = 0; b < cfg.barsCount; b++) {
-        const isFirst = (b === 0); const sWidth = isFirst ? barWidth + 60 : barWidth;
+        const isFirst = (b === 0); const sWidth = isFirst ? barWidth + 60 + keyW : barWidth;
         const stave = new VF.Stave(xPos, 20, sWidth);
-        if(isFirst) stave.addClef(clef).addTimeSignature(cfg.meter);
+        if(isFirst) { stave.addClef(clef); if (cfg.key) stave.addKeySignature(TonalEngine.vfKeySpec(cfg.key)); stave.addTimeSignature(cfg.meter); }
         if(b === cfg.barsCount - 1) stave.setEndBarType(VF.Barline.type.END);    // 最後一小節：終止線
         stave.setContext(ctx).draw();
 
@@ -1126,10 +1188,12 @@ function showPage(pageId) {
         while(filledBeats < cfg.beatsPerBar) { barKeys.push('placeholder'); filledBeats++; }
 
         let measureAccState = {};
+        if (keyMap) Object.defineProperty(measureAccState, '__key', { value: keyMap });
         /* 被連結線從上一小節連過來的音，是同一個音的延續，不可以重複標記臨時記號。
            作法是把上一小節末音的升降狀態先寫進本小節的狀態表，applyAccidental 就不會再畫。 */
         if (tiedInFromPrevBar && pendingCrossPitch) {
-          measureAccState[String(pendingCrossPitch.step).toUpperCase()] = pendingCrossPitch.acc || 'n';
+          const ps = String(pendingCrossPitch.step).toUpperCase();
+          measureAccState[keyMap ? ps + pendingCrossPitch.oct : ps] = pendingCrossPitch.acc || 'n';
         }
 
         barKeys.forEach(id => {
@@ -1272,7 +1336,7 @@ function showPage(pageId) {
   // 靜態渲染包裝：解答頁與錯題本用該題自身的設定繪譜
   function renderStaticStaff(containerId, seq, pitchArray, correctSeq, correctPitch, item, tieAcross, correctTie) {
     renderMainStaff(containerId, seq, pitchArray, false, correctSeq, correctPitch, item.clef, 'rhythm', -1, -1, {
-      barsCount: item.barsCount, beatsPerBar: item.beatsPerBar, meter: item.meter, meterType: item.meterType
+      barsCount: item.barsCount, beatsPerBar: item.beatsPerBar, meter: item.meter, meterType: item.meterType, key: item.key || null
     }, tieAcross || [], correctTie || []);
   }
 
@@ -1752,8 +1816,10 @@ function showPage(pageId) {
     mode: 'practice', clef: 'treble', meter: '2/4', meterType: 'simple', barsCount: 2, beatsPerBar: 2, bpm: 80, totalBeats: 4,
     selectedPatterns: new Set(), questionSeq: [], questionPitch: [], userSeq: [], userPitch: [],
     tieEnabled: false, questionTie: [], userTie: [], tieMin: 1, tieMax: 0,
+    /* v.116：有調性旋律（tonal）、調號範圍、大小調、難度、同音重複；qKey＝這一題的調（null＝無調性） */
+    tonal: false, keyRange: 'all', keyMode: 'both', level: 1, repeatOK: true, qKey: null, usedLevel: 1,
     isPlaying: false, hasPlayed: false, activeTab: 'rhythm', activeSlotIdx: 0, activeNoteIdx: 0,
-    lastEditedNoteIdx: null, currentAccidental: 'n', currentOctave: 4,
+    lastEditedNoteIdx: null, currentOctave: 4,
     score: { c:0, t:0 }, testSession: { isRunning: false, replaysLeft: 0, totalPlays: 0 }, _ansItem: null,
 
     initSettings: function() {
@@ -1804,18 +1870,83 @@ function showPage(pageId) {
       return p;
     },
 
-    generateQuestion: function() {
-      resetStaffScroll();
-      this.questionSeq = []; this.questionPitch = [];
-      const pool = Array.from(this.selectedPatterns);
+    /* v.116：拍數太少（不到 4 拍）排不出變化音，Lv.2、Lv.3 改用 Lv.1 */
+    effLevel: function(totalBeats) { return (this.level >= 2 && totalBeats < 4) ? 1 : this.level; },
+    syncLevelNote: function() {
+      const el = document.getElementById('mel-levelNote'); if (!el) return;
+      const bars = parseInt(document.getElementById('mel-barsSelect').value, 10) || 1;
+      let bpb = parseInt(this.meter.split('/')[0], 10); if (this.meterType === 'compound') bpb /= 3;
+      el.textContent = (this.level >= 2 && bars * bpb < 4) ? '（拍數太少，改用 Lv.1）' : '';
+    },
+
+    /* 練習頁上方的狀態列；有調性時顯示這一題實際用的難度（排不出變化音而改用 Lv.1 時註明） */
+    updateBadge: function() {
+      const tn = this.tonal ? '有調性 Lv.' + this.usedLevel + (this.usedLevel < this.level ? '（拍數太少，改用 Lv.1）' : '') + '｜' : '';
+      document.getElementById('mel-statusBadge').textContent = `${this.clef === 'treble' ? '高音' : '低音'}｜${this.meter}拍｜${this.barsCount}小節｜${tn}${(this.meterType === 'compound' ? '♪' : '♩')} = ${this.bpm}`;
+    },
+
+    /* 節奏：照勾選的節奏型逐拍抽。有調性時最後一拍不放「剛好 2 個起音」的節奏型（作者 2026-12-27，同試聽版）：
+       倒數第二個音會落在最後一拍的拍頭，不能同時是主和絃的和絃音又是 7 或 2 級。沒有可用的就用四分音符／附點四分音符 */
+    genRhythm: function(lastSingle) {
+      this.questionSeq = [];
+      const pool = Array.from(this.selectedPatterns), T = this.totalBeats;
       /* v.106.1：兩拍節奏型只在可以放的位置參加抽選（同節奏頁） */
-      for(let i=0; i<this.totalBeats; ){
-        const cand = pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < this.totalBeats && twoBeatOK(i, this.beatsPerBar)));
+      for(let i=0; i<T; ){
+        let cand = pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < T && twoBeatOK(i, this.beatsPerBar)));
+        if (lastSingle && i >= T - 2) {
+          const attacks = id => ALL_BLOCKS[id].lengths.length - (ALL_BLOCKS[id].tieNext || []).filter(Boolean).length;   // 拍內連結線算同一個起音
+          cand = cand.filter(id => isTwoBeat(id) ? (i === T - 2 && id === '8') : (i < T - 1 || attacks(id) !== 2));
+          if (!cand.length && i === T - 1) cand = [this.meterType === 'simple' ? '4' : '6'];
+        }
         const id = cand.length ? cand[Math.floor(Math.random() * cand.length)] : '4';
         this.questionSeq.push(id); i++;
         if (isTwoBeat(id)) { this.questionSeq.push(CONT); i++; }
       }
       this.questionTie = this.buildQuestionTie();
+    },
+
+    /* 有調性出題要的起音資料：每個音落在第幾拍、是不是拍頭、是不是連結線的延續、延續經過哪些拍頭 */
+    tonalEvents: function() {
+      const ev = [], T = this.totalBeats; let tiedFromPrev = false;
+      for (let i = 0; i < T; i++) {
+        const id = this.questionSeq[i]; if (id === CONT) continue;
+        const blk = ALL_BLOCKS[id], L = blk.lengths, span = spanOf(this.questionSeq, i);
+        const unit = L.reduce((x, y) => x + y, 0) / span;
+        let pos = i;
+        for (let k = 0; k < L.length; k++) {
+          const st = pos, en = pos + L[k] / unit, covers = [];
+          for (let bb = Math.floor(st + 1e-6) + 1; bb < en - 1e-6 && bb < T; bb++) covers.push(bb);
+          ev.push({ beat: Math.floor(st + 1e-6), first: Math.abs(st - Math.round(st)) < 1e-6, tied: tiedFromPrev, covers: covers });
+          pos = en;
+          tiedFromPrev = (k < L.length - 1) ? !!(blk.tieNext && blk.tieNext[k]) : !!this.questionTie[i + span - 1];
+        }
+      }
+      return ev;
+    },
+
+    genTonal: function(level) {
+      const t0 = Date.now();
+      for (let roll = 0; roll < 80; roll++) {
+        this.genRhythm(true);
+        const r = TonalEngine.generate({ events: this.tonalEvents(), bpb: this.beatsPerBar, bars: this.barsCount, clef: this.clef,
+          level: level, range: this.keyRange, mode: this.keyMode, repeat: this.repeatOK, tries: 150 });
+        if (r) { this.questionPitch = r.pitches; this.qKey = r.key; this._tonalDetail = r; return true; }
+        if (Date.now() - t0 > 700) break;   // 排不出來就不要讓學生等太久（之後改用 Lv.1）
+      }
+      return false;
+    },
+
+    generateQuestion: function() {
+      resetStaffScroll();
+      this.questionSeq = []; this.questionPitch = []; this.qKey = null;
+      if (this.tonal && window.TonalEngine) {
+        this.usedLevel = this.effLevel(this.totalBeats);
+        if (this.genTonal(this.usedLevel)) return;
+        if (this.usedLevel > 1) { this.usedLevel = 1; if (this.genTonal(1)) return; }
+        console.warn('有調性出題失敗，改出無調性');
+        this.questionSeq = []; this.questionPitch = []; this.qKey = null;
+      }
+      this.genRhythm(false);
 
       const steps = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
       const accs = ['n', 'n', 'n', 'n', '#', 'b'];
@@ -1833,16 +1964,21 @@ function showPage(pageId) {
              let prevPitch = this.questionPitch[this.questionPitch.length - 1];
              newPitch = { step: prevPitch.step, oct: prevPitch.oct, acc: prevPitch.acc };
           } else {
-             let stepIdx = (lastStepIdx + (Math.floor(Math.random() * 5) - 2) + 7) % 7;
-             let oct = lastOct;
-             if(stepIdx < lastStepIdx && Math.random() < 0.2) oct += 1;
-             if(stepIdx > lastStepIdx && Math.random() < 0.2) oct -= 1;
-             if(this.clef === 'treble') { oct = Math.max(4, Math.min(5, oct)); }
-             else { oct = Math.max(2, Math.min(3, oct)); }
-             let acc = accs[Math.floor(Math.random() * accs.length)];
+             /* v.116 同音重複關閉：和前一個音同音高（含異名同音）就重抽 */
+             const prevP = this.questionPitch[this.questionPitch.length - 1];
+             for (let tryN = 0; tryN < 40; tryN++) {
+               let stepIdx = (lastStepIdx + (Math.floor(Math.random() * 5) - 2) + 7) % 7;
+               let oct = lastOct;
+               if(stepIdx < lastStepIdx && Math.random() < 0.2) oct += 1;
+               if(stepIdx > lastStepIdx && Math.random() < 0.2) oct -= 1;
+               if(this.clef === 'treble') { oct = Math.max(4, Math.min(5, oct)); }
+               else { oct = Math.max(2, Math.min(3, oct)); }
+               let acc = accs[Math.floor(Math.random() * accs.length)];
 
-             newPitch = { step: steps[stepIdx], oct: oct, acc: acc };
-             newPitch = this.sanitizePitch(newPitch);
+               newPitch = { step: steps[stepIdx], oct: oct, acc: acc };
+               newPitch = this.sanitizePitch(newPitch);
+               if (this.repeatOK || !prevP || getPitchFromObj(newPitch) !== getPitchFromObj(prevP)) break;
+             }
           }
 
           this.questionPitch.push(newPitch);
@@ -2081,36 +2217,63 @@ function showPage(pageId) {
     },
 
     // 更新升降按鈕視覺狀態與「待套用」記號（先按記號、再輸入音名的舊行為用）
-    setPendingAccidental: function(acc) {
-      this.currentAccidental = acc;
-      document.getElementById('acc-b').className = `p-btn acc-btn ${acc === 'b' ? 'active' : ''}`;
-      document.getElementById('acc-n').className = `p-btn acc-btn ${acc === 'n' ? 'active' : ''}`;
-      document.getElementById('acc-s').className = `p-btn acc-btn ${acc === '#' ? 'active' : ''}`;
+    /* ===== v.116 作答鍵盤：↓降低／♮還原／↑升高／回本調 =====
+       - 按音名：自動帶入「本小節前面同一個音名」用過的升降，沒有就帶調號的升降（無調性＝還原）
+       - ↑↓：保留音名，照 𝄫→♭→♮→♯→𝄪 一次一格；♮還原＝還原記號；回本調＝回到調號的升降
+       - 對象同原本：剛輸入的音 → 選中的音 → 都沒有就暫存，下次按音名時套用（↑↓ 可以連按累加） */
+    pendingOp: null,
+    noteBarOf: function(idx) {
+      let c = 0;
+      for (let b = 0; b < this.userSeq.length; b++) {
+        const id = this.userSeq[b], n = id === 'placeholder' ? 1 : ALL_BLOCKS[id].lengths.length;
+        if (idx < c + n) return Math.floor(b / this.beatsPerBar);
+        c += n;
+      }
+      return -1;
     },
-
-    // 升降按鈕邏輯：
-    //  1) 剛輸入完一個音（lastEditedNoteIdx）→ 直接修改那個音（事後修飾，不前進）。
-    //  2) 沒有剛輸入的音、但目前有選中的音（activeNoteIdx，例如用點選跳過去的）→ 套用到該音一次，然後跳到下一個音。
-    //  3) 都沒有（焦點已到結尾）→ 暫存記號待下次輸入。
-    setAccidental: function(acc) {
-      let afterIdx = this.lastEditedNoteIdx;
-      if (afterIdx !== null && afterIdx !== -1 && this.userPitch[afterIdx]) {
-        this._applyAccidentalToIdx(afterIdx, acc);
-        this.setPendingAccidental('n');
+    keyAccOf: function(step) { return (this.qKey && window.TonalEngine) ? TonalEngine.keyAccMap(this.qKey)[step] : 'n'; },
+    defaultAccFor: function(idx, step) {
+      const bar = this.noteBarOf(idx);
+      for (let i = idx - 1; i >= 0; i--) {
+        if (this.noteBarOf(i) !== bar) break;
+        const q = this.userPitch[i];
+        if (q && q.entered && q.step === step) return q.acc || 'n';
+      }
+      return this.keyAccOf(step);
+    },
+    accStep: function(acc, d) {
+      const L = ['bb', 'b', 'n', '#', '##'];
+      let i = L.indexOf(acc || 'n'); if (i < 0) i = 2;
+      return L[Math.max(0, Math.min(4, i + d))];
+    },
+    resolveAccOp: function(op, cur, step) {
+      if (op.t === 'shift') return this.accStep(cur, op.d);
+      if (op.t === 'key') return this.keyAccOf(step);
+      return 'n';
+    },
+    showPendingOp: function() {
+      const op = this.pendingOp;
+      const on = { 'acc-dn': !!(op && op.t === 'shift' && op.d < 0), 'acc-up': !!(op && op.t === 'shift' && op.d > 0),
+                   'acc-nat': !!(op && op.t === 'nat'), 'acc-key': !!(op && op.t === 'key') };
+      Object.keys(on).forEach(id => { const el = document.getElementById(id); if (el) el.className = 'p-btn acc-btn' + (on[id] ? ' active' : ''); });
+    },
+    accOp: function(op) {
+      let idx = this.lastEditedNoteIdx;
+      if (!(idx !== null && idx !== -1 && this.userPitch[idx])) idx = (this.activeNoteIdx !== -1 && this.userPitch[this.activeNoteIdx]) ? this.activeNoteIdx : null;
+      if (idx !== null) {
+        const base = this.userPitch[idx];
+        this._applyAccidentalToIdx(idx, this.resolveAccOp(op, base.acc, base.step));
+        this.lastEditedNoteIdx = idx;   // 之後再按記號可再改同一音；框留在該音不移動
+        this.activeNoteIdx = idx;
+        this.pendingOp = null; this.showPendingOp();
         this.updateUI();
         return;
       }
-      let selIdx = this.activeNoteIdx;
-      if (selIdx !== -1 && this.userPitch[selIdx]) {
-        this._applyAccidentalToIdx(selIdx, acc);
-        this.lastEditedNoteIdx = selIdx; // 記住剛修飾的音，之後再按記號可再改同一音
-        // 修改既有音：框留在該音不移動，連按多次都改同一個音（所見即所改）
-        this.activeNoteIdx = selIdx;
-        this.setPendingAccidental('n');
-        this.updateUI();
-        return;
-      }
-      this.setPendingAccidental(acc);
+      const pd = this.pendingOp;
+      if (op.t === 'shift' && pd && pd.t === 'shift') this.pendingOp = { t: 'shift', d: Math.max(-2, Math.min(2, pd.d + op.d)) || 0 };
+      else this.pendingOp = op;
+      if (this.pendingOp.t === 'shift' && !this.pendingOp.d) this.pendingOp = null;
+      this.showPendingOp();
     },
 
     _applyAccidentalToIdx: function(idx, acc) {
@@ -2167,11 +2330,11 @@ function showPage(pageId) {
       }
       let oct = nearestOctFor(step, ref, (this.clef === 'treble' ? 4 : 3), 1, 7);
 
-      this.userPitch[this.activeNoteIdx] = { step: step, oct: oct, acc: this.currentAccidental, entered: true };
+      /* v.116：預設帶本小節同音名的升降或調號，再套用暫存的 ↑↓／還原／回本調 */
+      let accToApply = this.defaultAccFor(this.activeNoteIdx, step);
+      if (this.pendingOp) { accToApply = this.resolveAccOp(this.pendingOp, accToApply, step); this.pendingOp = null; this.showPendingOp(); }
+      this.userPitch[this.activeNoteIdx] = { step: step, oct: oct, acc: accToApply, entered: true };
       this.currentOctave = oct; this.updateOctaveLabels();
-
-      let accToApply = this.currentAccidental;
-      if(this.currentAccidental !== 'n') this.setPendingAccidental('n');
 
       let propagateIdx = this.activeNoteIdx;
       while(this.isNoteTiedToNext(propagateIdx)) {
@@ -2275,6 +2438,7 @@ function showPage(pageId) {
       this.mode = 'practice';
       this.clef = cfg.clef || 'treble';
       this.meter = cfg.meter; this.meterType = cfg.meterType;
+      this.tonal = false; this.repeatOK = true;   // v.116：模擬測驗維持無調性、不受同音重複設定影響
       this.barsCount = cfg.bars; this.bpm = cfg.bpm || 80;
       this.beatsPerBar = parseInt(this.meter.split('/')[0], 10);
       if(this.meterType === 'compound') this.beatsPerBar /= 3;
@@ -2404,6 +2568,7 @@ function showPage(pageId) {
     },
 
     renderKeypad: function() {
+      this.pendingOp = null; this.showPendingOp();   // v.116：換題時清掉暫存的升降
       const pad = document.getElementById('mel-keypad'); pad.innerHTML = '';
       const order = this.meterType === 'simple' ? SIMPLE_ORDER : COMPOUND_ORDER;
       order.forEach(id => {
@@ -2490,8 +2655,8 @@ function showPage(pageId) {
         correctSeq: [...this.questionSeq], correctPitch: JSON.parse(JSON.stringify(this.questionPitch)),
         userSeq: [...this.userSeq], userPitch: JSON.parse(JSON.stringify(this.userPitch)), clef: this.clef,
         correctTie: [...this.questionTie], userTie: [...this.userTie],
-        meter: this.meter, meterType: this.meterType, barsCount: this.barsCount, beatsPerBar: this.beatsPerBar, bpm: this.bpm,
-        label: `${this.clef === 'treble' ? '高音' : '低音'}・${this.meter}拍・${this.barsCount}小節`, correctText: '(旋律聽寫)', yourText: ''
+        meter: this.meter, meterType: this.meterType, barsCount: this.barsCount, beatsPerBar: this.beatsPerBar, bpm: this.bpm, key: this.qKey,
+        label: `${this.qKey ? TonalEngine.keyName(this.qKey) + '・' : ''}${this.clef === 'treble' ? '高音' : '低音'}・${this.meter}拍・${this.barsCount}小節`, correctText: '(旋律聽寫)', yourText: ''
       };
       this._ansItem = item;
       document.getElementById('mel-ansBadge').textContent = isCorrect ? '✅ 答對了' : '📖 解答對照';
@@ -2572,6 +2737,7 @@ function showPage(pageId) {
         this.syncTieSwitch();
         document.getElementById('bpmSym').textContent = this.meterType === 'simple' ? '♩' : '♪';
         this.initSettings();
+        this.syncLevelNote();
       });
 
       document.querySelectorAll('#mel-tieSwitch .mode-btn').forEach(b => b.onclick = () => {
@@ -2579,6 +2745,18 @@ function showPage(pageId) {
         this.tieEnabled = (b.dataset.tie === 'on');
         document.querySelectorAll('#mel-tieSwitch .mode-btn').forEach(x=>x.classList.toggle('active',x===b));
       });
+
+      /* v.116：調性、調號範圍、大小調、難度、同音重複 */
+      const sw = (id, fn) => document.querySelectorAll('#' + id + ' .mode-btn').forEach(b => b.onclick = () => {
+        document.querySelectorAll('#' + id + ' .mode-btn').forEach(x => x.classList.toggle('active', x === b));
+        fn(b.dataset); this.syncLevelNote();
+      });
+      sw('mel-tonalSwitch', d => { this.tonal = d.tonal === 'on'; document.getElementById('mel-tonalOptions').style.display = this.tonal ? '' : 'none'; });
+      sw('mel-krangeSwitch', d => { this.keyRange = d.krange; });
+      sw('mel-kmodeSwitch', d => { this.keyMode = d.kmode; });
+      sw('mel-levelSwitch', d => { this.level = parseInt(d.level, 10) || 1; });
+      sw('mel-repeatSwitch', d => { this.repeatOK = d.repeat !== 'off'; });
+      document.getElementById('mel-barsSelect').addEventListener('change', () => this.syncLevelNote());
 
       document.getElementById('selectAllBtn').onclick = () => {
         const order = this.meterType === 'simple' ? SIMPLE_ORDER : COMPOUND_ORDER;
@@ -2613,7 +2791,6 @@ function showPage(pageId) {
             this.testSession.replaysLeft = this.testSession.totalPlays;
         }
 
-        document.getElementById('mel-statusBadge').textContent = `${this.clef === 'treble' ? '高音' : '低音'}｜${this.meter}拍｜${this.barsCount}小節｜${(this.meterType === 'compound' ? '♪' : '♩')} = ${this.bpm}`;
         this.userSeq = Array(this.totalBeats).fill('placeholder');
         this.userTie = Array(this.totalBeats).fill(false);
         this.tieMin = 1; this.tieMax = this.barsCount;   // 練習：至少 1 次、上限＝小節數
@@ -2621,6 +2798,7 @@ function showPage(pageId) {
         this.hasPlayed = false; this.activeSlotIdx = 0; this.activeNoteIdx = 0; this.lastEditedNoteIdx = null;
         this.generateQuestion();
         if(MAKER_MODE){ makerOffer(); return; }   // 出題模式：把題目交給出題工具，不進作答頁
+        this.updateBadge();
         this.rebuildUserPitchArray();
 
         document.getElementById('mel-playCaption').textContent = '';
@@ -2724,6 +2902,7 @@ function showPage(pageId) {
         this.userPitch = []; this._pitchSeqSnapshot = null;
         this.hasPlayed = false; this.activeSlotIdx = 0; this.activeNoteIdx = 0; this.lastEditedNoteIdx = null;
         this.generateQuestion();
+        this.updateBadge();
         this.rebuildUserPitchArray();
         if (this.mode === 'test') { this.testSession.replaysLeft = this.testSession.totalPlays; }
         document.getElementById('mel-playCaption').textContent = '';
@@ -2745,19 +2924,25 @@ function showPage(pageId) {
 
   /* ===== 出題模式（v106.3，出題工具 cadenza-1101 專用；?maker=1 才會執行）=====
      出題、繪譜、音檔一律呼叫本頁原本的函式，這裡只負責把結果交給出題工具。 */
-  const MAKER_FIELDS = ['clef','meter','meterType','barsCount','beatsPerBar','totalBeats','bpm','tieEnabled','tieMin','tieMax','questionSeq','questionTie','questionPitch'];
+  /* v.116：加上有調性的設定（tonal、keyRange、keyMode、level、repeatOK）與這一題的調（qKey→data.key）；舊快照沒有這些欄位＝無調性、可同音重複 */
+  const MAKER_FIELDS = ['clef','meter','meterType','barsCount','beatsPerBar','totalBeats','bpm','tieEnabled','tieMin','tieMax','questionSeq','questionTie','questionPitch',
+                        'tonal','keyRange','keyMode','level','repeatOK','qKey','usedLevel'];
   function makerData(m){
-    return { seq: m.questionSeq.slice(), tie: m.questionTie.slice(), pitch: JSON.parse(JSON.stringify(m.questionPitch)),
+    const d = { seq: m.questionSeq.slice(), tie: m.questionTie.slice(), pitch: JSON.parse(JSON.stringify(m.questionPitch)),
              clef: m.clef, barsCount: m.barsCount, beatsPerBar: m.beatsPerBar, meter: m.meter, meterType: m.meterType, bpm: m.bpm };
+    if (m.qKey) d.key = JSON.parse(JSON.stringify(m.qKey));
+    return d;
   }
   function makerSnapshot(m){
     return { clef: m.clef, meter: m.meter, meterType: m.meterType, barsCount: m.barsCount, beatsPerBar: m.beatsPerBar,
-             totalBeats: m.totalBeats, bpm: m.bpm, tieEnabled: m.tieEnabled, tieMin: m.tieMin, tieMax: m.tieMax, patterns: Array.from(m.selectedPatterns) };
+             totalBeats: m.totalBeats, bpm: m.bpm, tieEnabled: m.tieEnabled, tieMin: m.tieMin, tieMax: m.tieMax, patterns: Array.from(m.selectedPatterns),
+             tonal: m.tonal, keyRange: m.keyRange, keyMode: m.keyMode, level: m.level, repeatOK: m.repeatOK };
   }
-  function makerTitle(snap){ return (snap.clef === 'bass' ? '低音譜號' : '高音譜號') + ' ' + snap.meter + '拍 ' + snap.barsCount + '小節'; }
+  /* 有調性的題目，標題前面加調名，例如「G 大調 高音譜號 2/4拍 2小節」（傳 data 才有調） */
+  function makerTitle(d){ return (d.key && window.TonalEngine ? TonalEngine.keyName(d.key) + ' ' : '') + (d.clef === 'bass' ? '低音譜號' : '高音譜號') + ' ' + d.meter + '拍 ' + d.barsCount + '小節'; }
   function makerOffer(){
-    const snap = makerSnapshot(melModule);
-    if(window.parent && window.parent.__makerOffer) window.parent.__makerOffer(withTimbre({ type: 'melody', data: makerData(melModule), snapshot: snap, title: makerTitle(snap) }));
+    const snap = makerSnapshot(melModule), data = makerData(melModule);
+    if(window.parent && window.parent.__makerOffer) window.parent.__makerOffer(withTimbre({ type: 'melody', data: data, snapshot: snap, title: makerTitle(data) }));
   }
   /* v110.1：每一題記住出題當下的音色（鋼琴／長笛低音管），之後換設定也不影響已經出好的題目 */
   function withTimbre(o){
@@ -2773,6 +2958,8 @@ function showPage(pageId) {
       MAKER_FIELDS.forEach(k => { keep[k] = m[k]; });
       try{
         ['clef','meter','meterType','barsCount','beatsPerBar','totalBeats','bpm','tieEnabled','tieMin','tieMax'].forEach(k => { m[k] = snap[k]; });
+        m.tonal = !!snap.tonal; m.keyRange = snap.keyRange || 'all'; m.keyMode = snap.keyMode || 'both';
+        m.level = snap.level || 1; m.repeatOK = snap.repeatOK !== false;
         m.selectedPatterns = new Set(snap.patterns);
         m.generateQuestion();
         return makerData(m);
@@ -2787,7 +2974,8 @@ function showPage(pageId) {
       finally{ made.holder.remove(); }
     },
     answers: function(){ return []; },
-    events: function(data){ return buildExportEvents(data.seq, data.pitch, data, data.tie); }
+    events: function(data){ return buildExportEvents(data.seq, data.pitch, data, data.tie); },
+    titleOf: function(data){ return makerTitle(data); }   // v.116：重抽後標題跟著換調名
   };
   if(MAKER_MODE){
     const _regen = window.__maker.regen, _events = window.__maker.events;
