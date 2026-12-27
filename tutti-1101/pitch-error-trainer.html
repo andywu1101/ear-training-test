@@ -23,6 +23,7 @@
 <script>window.Soundfont||document.write('<script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"><\/script>');</script>
 <script src="piano-engine.js"></script>
 <script src="settings-memory.js"></script>
+<script src="tonal-engine.js"></script>
 <script src="audio-export.js"></script>
 <script src="sheet-export.js"></script>
 <script src="export-menu.js"></script>
@@ -54,6 +55,8 @@
   .reset-cache-btn { color: #8a6d20; border-color: #ffd885; background: #fff8e6; margin-left: 8px; }
   h1 { font-family: var(--font-display); font-weight: 600; font-size: 28px; margin: 0 0 8px; }
   .subtitle { color: var(--ink-soft); font-size: 13.5px; margin: 0 0 20px; line-height: 1.5; }
+  /* v.116：新功能旁的紅色 New!（同單旋律） */
+  .opt-new { color: #e53935; font-weight: 800; font-size: 0.72em; margin-left: 4px; vertical-align: super; letter-spacing: 0.02em; }
 
   .switch-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
   .switch-group { display: flex; flex-direction: column; gap: 8px; }
@@ -340,6 +343,16 @@
             <button class="mode-btn" data-kmode="major">僅大調</button>
             <button class="mode-btn" data-kmode="minor">僅小調</button>
             <button class="mode-btn active" data-kmode="both">全部</button>
+          </div>
+        </div>
+      </div>
+      <div class="switch-row">
+        <div class="switch-group">
+          <div class="switch-group-label">難度<span class="opt-new">New!</span> <span id="pe-levelNote" style="color:var(--ink-soft); font-weight:400;"></span></div>
+          <div class="switch-btns" id="pe-levelSwitch">
+            <button class="mode-btn active" data-level="1">Lv.1 無變化音</button>
+            <button class="mode-btn" data-level="2">Lv.2 近系調變化音</button>
+            <button class="mode-btn" data-level="3">Lv.3 其他變化音</button>
           </div>
         </div>
       </div>
@@ -1340,6 +1353,47 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
   function notesOfPattern(id){ return ALL_BLOCKS[id].lengths.length; }
 
   // 逐拍挑節奏型，並確保總音符數不超過額度（挑不到就用音符最少的那一型）
+  /* ===== v.116：有調性旋律改用 tonal-engine.js =====
+     節奏照本頁；拍內的連結線（例如 4~1-1）是同一個音的延續。 */
+  function tonalEventsPE(seq){
+    const ev = [];
+    for(let i = 0; i < seq.length; i++){
+      const id = seq[i]; if(id === CONT) continue;
+      const blk = ALL_BLOCKS[id], L = blk.lengths, tn = blk.tieNext || [];
+      const span = (seq[i + 1] === CONT) ? 2 : 1;
+      const unit = L.reduce((x, y) => x + y, 0) / span;
+      let pos = i;
+      for(let k = 0; k < L.length; k++){
+        const st = pos, en = pos + L[k] / unit;
+        ev.push({ pos: st, end: en, tied: k > 0 && !!tn[k - 1] });
+        pos = en;
+      }
+    }
+    return ev;
+  }
+  // 本頁的調 → 出題程式的調（主音字母、主音升降、大小調、調號數）
+  function engineKeyOf(key){
+    const a = keyAccOf(key)[key.tonic];
+    return { L: key.tonic, a: a === '#' ? 1 : a === 'b' ? -1 : 0, mode: key.mode, sig: key.flat ? -key.acc : key.acc };
+  }
+  // 出題結果 → 本頁的旋律（每個發聲群組一個音，含音級；altIdx＝變化音的群組，leadCount＝小調導音數）
+  function melFromEngine(r, info, key){
+    const start = LETTERS.indexOf(key.tonic), km = keyAccOf(key);
+    const notes = info.groups.map(g => {
+      const p = r.pitches[g.members[0]];
+      return { step: p.step, acc: p.acc, oct: p.oct, deg: (LETTERS.indexOf(p.step) - start + 7) % 7 };
+    });
+    const altIdx = [], ACCV = { n:0, '#':1, b:-1, '##':2, bb:-2 };
+    let leadCount = 0;
+    notes.forEach((p, g) => {
+      const alt = ACCV[p.acc] - ACCV[km[p.step]];
+      const minorRaised = key.mode === 'minor' && (p.deg === 5 || p.deg === 6) && alt === 1;
+      if(minorRaised && p.deg === 6){ p.isLead = true; leadCount++; }
+      if(alt !== 0 && !minorRaised) altIdx.push(g);
+    });
+    return { notes, altIdx, leadCount };
+  }
+
   function genRhythm(totalBeats, pool, budget, bpb){
     const seq = []; let used = 0;
     for(let i = 0; i < totalBeats; i++){
@@ -1394,6 +1448,13 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
     if(!pObj) return;
     const L = pObj.step.toUpperCase();
     const acc = pObj.acc || 'n';
+    /* v.116 有調性（同單旋律）：依「音名＋八度」記錄本小節的升降，和調號（或本小節前面同一個音）一樣就不畫 */
+    if(state.__oct){
+      const k = L + pObj.oct;
+      const cur = Object.prototype.hasOwnProperty.call(state, k) ? state[k] : state[L];
+      if(acc !== cur){ note.addAccidental(0, new VF.Accidental(acc)); state[k] = acc; }
+      return;
+    }
     if(state[L] !== acc){
       note.addAccidental(0, new VF.Accidental(acc));
       state[L] = acc;
@@ -1451,6 +1512,7 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
 
         const barNotes = []; const barBeams = []; const barTies = []; const barTuplets = [];
         const state = Object.assign({}, baseAcc);
+        if(cfg.key) Object.defineProperty(state, '__oct', { value: true });
 
         (bars[b] || []).forEach(id => {
           const block = ALL_BLOCKS[id];
@@ -1870,7 +1932,7 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
   const MAKER_MODE = new URLSearchParams(location.search).get('maker') === '1';
   let makerPrevSeq = null;
   const peModule = {
-    mode:'practice', clef:'treble', tonal:'tonal', krange:'all', kmode:'both',
+    mode:'practice', clef:'treble', tonal:'tonal', krange:'all', kmode:'both', level:1, usedLevel:1,   // v.116：有調性改用 tonal-engine.js，加難度
     meter:'2/4', meterType:'simple', barsCount:2, beatsPerBar:2, bpm:80,
     errCount:2,
     key:null, seq:[], correctPitch:[], errPitch:[], errorIdx:[], errorGroups:[], altIdx:[], leadCount:0,
@@ -1909,11 +1971,19 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
         self.meter = b.dataset.meter; self.meterType = b.dataset.type;
         document.querySelectorAll('#pe-meterSwitch .mode-btn').forEach(x => x.classList.toggle('active', x === b));
         document.getElementById('pe-bpmSym').textContent = self.meterType === 'simple' ? '♩' : '♪';
+        self.syncLevelNote();
       });
       document.getElementById('pe-barsSelect').onchange = e => {
         self.barsCount = parseInt(e.target.value, 10);
         self.buildErrCountSelect();
+        self.syncLevelNote();
       };
+      /* v.116：難度（同單旋律） */
+      document.querySelectorAll('#pe-levelSwitch .mode-btn').forEach(b => b.onclick = () => {
+        self.level = parseInt(b.dataset.level, 10) || 1;
+        document.querySelectorAll('#pe-levelSwitch .mode-btn').forEach(x => x.classList.toggle('active', x === b));
+        self.syncLevelNote();
+      });
       document.getElementById('pe-errCountSelect').onchange = e => { self.errCount = parseInt(e.target.value, 10); };
       // 用 addEventListener，才不會蓋掉 HTML 屬性上負責更新數字的那個 oninput
       document.getElementById('pe-bpm').addEventListener('input', function(e){ self.bpm = parseInt(e.target.value, 10); });
@@ -1932,6 +2002,14 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
       };
 
       this.buildErrCountSelect();
+    },
+
+    /* v.116：拍數太少（不到 4 拍）排不出變化音，Lv.2、Lv.3 改用 Lv.1（同單旋律） */
+    effLevel(totalBeats){ return (this.level >= 2 && totalBeats < 4) ? 1 : this.level; },
+    syncLevelNote(){
+      const el = document.getElementById('pe-levelNote'); if(!el) return;
+      let bpb = parseInt(this.meter.split('/')[0], 10); if(this.meterType === 'compound') bpb /= 3;
+      el.textContent = (this.level >= 2 && this.barsCount * bpb < 4) ? '（拍數太少，改用 Lv.1）' : '';
     },
 
     buildErrCountSelect(){
@@ -1964,6 +2042,7 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
       const budget = this.noteBudget || Math.min((NOTE_CAP_PER_BAR[this.meter] || 10) * this.barsCount, NOTE_CAP_ABSOLUTE);
 
       let built = null;
+      this.usedLevel = this.tonal === 'tonal' ? this.effLevel(totalBeats) : 1;
       for(let attempt = 0; attempt < 400 && !built; attempt++){
         const seq = genRhythm(totalBeats, pool, budget, this.beatsPerBar);
         const info = analyseSeq(seq, this.beatsPerBar);
@@ -1975,12 +2054,15 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
 
         let key = null, mel = null, chordInfo = null;
         if(this.tonal === 'tonal'){
+          /* v.116：有調性旋律改用單旋律的出題程式（tonal-engine.js：逐拍和聲、難度 Lv.1～3）；舊的和聲樣板不再使用 */
           key = pick(keyPool(this.krange, this.kmode));
-          chordInfo = buildChordAssign(key, this.barsCount, this.beatsPerBar, info.groups);
-          // 變化音額度：音符數的 8%，不超過小節數上限，但至少 1 個
-          const barLimit = ALT_MAX_BY_BARS[this.barsCount] || 2;
-          const budgetAlt = Math.max(1, Math.min(barLimit, Math.floor(info.groupCount * 0.08)));
-          mel = genTonalMelody(info.groupCount, key, this.clef, budgetAlt, info.groups, chordInfo.chordOfGroup);
+          const lv = attempt < 300 ? this.usedLevel : 1;   // 這組節奏一直排不出指定難度時，最後改用 Lv.1
+          const r = window.TonalEngine ? TonalEngine.generate({ events: tonalEventsPE(seq), bpb: this.beatsPerBar, bars: this.barsCount,
+            clef: this.clef, level: lv, repeat: false, key: engineKeyOf(key), tries: 60 }) : null;
+          if(!r) continue;
+          if(lv < this.usedLevel) this.usedLevel = lv;
+          mel = melFromEngine(r, info, key);
+          chordInfo = { label: r.labels.map(l => l.name) };
         } else {
           mel = genAtonalMelody(info.groupCount, this.clef);
         }
@@ -2090,7 +2172,7 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
       if(outer) outer.scrollLeft = keepScroll;
 
       const badge = document.getElementById('pe-statusBadge');
-      badge.textContent = (this.key ? this.key.name : '無調性')
+      badge.textContent = (this.key ? this.key.name + '｜Lv.' + this.usedLevel + (this.usedLevel < this.level ? '（拍數太少，改用 Lv.1）' : '') : '無調性')
         + '｜' + (this.clef === 'treble' ? '高音' : '低音')
         + '｜' + this.meter + '｜' + this.barsCount + '小節｜' + (this.meterType === 'compound' ? '♪' : '♩') + ' = ' + this.bpm
         + '｜' + (this.mode === 'test' ? '測驗' : '練習');
@@ -2462,6 +2544,7 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
       ensureAudio(); window.peStopAll();
       this.mode = 'test';
       this.tonal = cfg.tonal || 'tonal';
+      this.level = cfg.level || 1;   // v.116：模擬測驗第 1 題用新的出題程式 Lv.1
       this.krange = cfg.krange || '3';
       this.kmode = cfg.kmode || 'both';
       this.clef = cfg.clef || 'treble';
@@ -2948,17 +3031,18 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
 
   /* ===== 出題模式（v106.5，出題工具 cadenza-1101 專用；?maker=1 才會執行）=====
      出題、繪譜、音檔一律呼叫本頁原本的函式，這裡只負責把結果交給出題工具。 */
-  const MAKER_SET = ['clef','tonal','krange','kmode','meter','meterType','barsCount','beatsPerBar','bpm','errCount'];
+  const MAKER_SET = ['clef','tonal','krange','kmode','level','meter','meterType','barsCount','beatsPerBar','bpm','errCount'];   // v.116：加 level（舊快照沒有＝Lv.1）
   const MAKER_KEEP = MAKER_SET.concat(['key','seq','info','chordInfo','correctPitch','errPitch','errorIdx','errorGroups','altIdx','leadCount','selected','submitted']);
   const MAKER_ACC = { 'n':'', '#':'♯', '##':'𝄪', 'b':'♭', 'bb':'𝄫' };
   function makerData(m){
     const d = JSON.parse(JSON.stringify(m.exportData()));
     d.clef = m.clef; d.barsCount = m.barsCount; d.beatsPerBar = m.beatsPerBar;
+    if(m.key) d.keyName = m.key.name;   // v.116：標題加調名
     return d;
   }
   function makerSnapshot(m){ const o = {}; MAKER_SET.forEach(k => { o[k] = m[k]; }); return o; }
   function makerTitle(d){
-    return (d.clef === 'bass' ? '低音譜號' : '高音譜號') + ' ' + d.meter + '拍 ' + d.barsCount + '小節 共' + d.errorGroups.length + '個錯音';
+    return (d.keyName ? d.keyName + ' ' : '') + (d.clef === 'bass' ? '低音譜號' : '高音譜號') + ' ' + d.meter + '拍 ' + d.barsCount + '小節 共' + d.errorGroups.length + '個錯音';
   }
   function makerOffer(){
     const m = peModule;
@@ -2981,6 +3065,7 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
       MAKER_KEEP.forEach(k => { keep[k] = m[k]; });
       try{
         MAKER_SET.forEach(k => { m[k] = snap[k]; });
+        if(!m.level) m.level = 1;   // v.116：舊快照沒有難度＝Lv.1
         m.seq = [];
         m.newQuestion();
         if(!m.seq.length) throw new Error('這組設定生成失敗');

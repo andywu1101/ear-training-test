@@ -12,7 +12,7 @@
     { id: 'rhythm', label: '節奏', page: 'rhythm-trainer.html', on: true },
     { id: 'melody', label: '單旋律', page: 'melody-trainer.html', on: true, isNew: true },   // v.116：有調性旋律 New!
     { id: 'twopart', label: '兩聲部', page: 'two-part-trainer.html', on: true, isNew: true },
-    { id: 'pitcherr', label: '找錯音', page: 'pitch-error-trainer.html', on: true },
+    { id: 'pitcherr', label: '找錯音', page: 'pitch-error-trainer.html', on: true, isNew: true },   // v.116：有調性改用新出題程式、加難度
     { id: 'pitchstack', label: '音堆', page: 'pitch-stack-trainer.html', on: true },
     { id: 'fourpart', label: '四部和聲', page: 'four-part-trainer.html', on: true },
     { id: 'chorale', label: '聖詠和聲', page: 'chorale-trainer.html', on: true }   // v111
