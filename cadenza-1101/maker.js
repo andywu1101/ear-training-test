@@ -43,7 +43,17 @@
     p.sectionNames = p.sectionNames || {};
     p.sectionScores = p.sectionScores || {};
     p.items = p.items || [];
+    p.items.forEach(noEdTitle);
     return p;
+  }
+  /* v.116.12（作者 2026-12-28）：標題不再加「（已編輯）」；舊題目自動加上的去掉（作者自己改過的標題不動） */
+  function noEdTitle(it) {   // load() 在檔案開頭就會呼叫，所以規則寫在函式裡面（不能用後面才指定的變數）
+    var ED_RE = /（已編輯）$/;
+    if (!it) return;
+    if (it.autoTitle != null) {
+      if (ED_RE.test(it.autoTitle)) { var same = it.title === it.autoTitle; it.autoTitle = it.autoTitle.replace(ED_RE, ''); if (same) it.title = it.autoTitle; }
+    } else if (ED_RE.test(it.title || '')) it.title = it.title.replace(ED_RE, '');
+    if (it.orig && ED_RE.test(it.orig.title || '')) it.orig.title = it.orig.title.replace(ED_RE, '');
   }
   function save() {
     schedulePv();
@@ -355,7 +365,7 @@
 
   /* ===== v.116 編輯譜例（節奏、單旋律、兩聲部；作者 2026-12-27）=====
      左邊練習頁切到作答畫面載入這一題，用作答介面修改；完成後重新產生譜例、音檔，回到預覽卡片（列表上的題目＝「取代原題」）。
-     標題：自動標題加「（已編輯）」；作者改過的標題保留。 */
+     標題：維持原本的自動標題（v.116.12 起不加「（已編輯）」）；作者改過的標題保留。 */
   var EDITABLE = { rhythm: 1, melody: 1, twopart: 1 };
   /* 編輯譜例時，焦點在外框（例如剛按完「✎ 編輯譜例」）收到的鍵盤操作轉給編輯中的練習頁（↑↓←→、音名、Ctrl／⌘＋↑↓） */
   var editWin = null;
@@ -377,8 +387,7 @@
     editWin = w;
     w.__maker.edit(c.data, function (data) {
       editWin = null;
-      var base = String(c.autoTitle || c.title).replace(/（已編輯）$/, '');
-      var auto = base + '（已編輯）';
+      var auto = String(c.autoTitle || c.title).replace(/（已編輯）$/, '');
       var n;
       try { n = buildCandidate(w, c.type, data, c.snapshot, auto); } catch (e) { alert('編輯失敗：' + e.message); return; }
       n.edited = true; n.hint = c.hint; n.given = c.given;
@@ -389,12 +398,30 @@
     }, function () { editWin = null; if (!replaceId || c.id !== replaceId) openCard(c, replaceId); });
   }
 
-  /* ===== 音聽出考卷的更新日誌（v.116 起獨立，作者 2026-12-28）=====
+  /* ===== 音聽出考卷的更新日誌（v.116 起獨立；v.116.12 改成比照 App：由舊到新、打開時捲到最下面，作者 2026-12-28）=====
+     版本標題用工具版號（v1～v7 是上線前的內部版本，從 v8 正式登場開始；v10 涵蓋 App v.110～v.115）。
      按「出題工具 vN」打開；版本更新後第一次進入會自動跳出一次（記在 earTrainer.maker.logSeen）。
-     新增：在最上面加一筆 { v: 'v11（App v.1xx）', items: [...] }，並把 index.html 的「出題工具 vN」一起改。 */
+     新增：在最下面加一筆，並把 MAKER_LOG_VER 與 index.html 兩處「出題工具 vN」一起改。 */
   var MAKER_LOG_VER = 'v11';
   var MAKER_LOG = [
-    { v: 'v11（App v.116）', items: [
+    { v: 'v8', items: [
+      '全新登場！贊助者專屬工具「音聽出考卷」：音程、和絃、節奏、單旋律、兩聲部、找錯音、音堆、四部和聲一鍵出考卷',
+      '作答卷與解答同一個版面，可匯出 PDF 與 mp3，可套用模板（考大學檔、考高中檔、自訂模板）並設定配分',
+      '支援手機操作，可加入主畫面當作 App 使用'
+    ] },
+    { v: 'v9', items: ['新增四部和聲「和聲作業」模式，作答卷僅顯示第一個和絃與數字低音'] },
+    { v: 'v10', items: [
+      '新增「我的考卷」：存檔、複製、改名，並可匯入、匯出檔案',
+      '單旋律、兩聲部、找錯音每題可選擇鋼琴或長笛／低音管音色',
+      '新增聖詠和聲題',
+      '四部和聲、聖詠和聲每題可選擇鋼琴或管風琴音色',
+      '新增譜例影片匯出功能，播放時有跟隨游標標示當下的拍點位置',
+      '聖詠和聲新增「和聲作業」作答卷樣式',
+      '電腦版預覽考卷時，右邊的考卷設定與題目列表會保留，並新增縮放功能（符合寬度、整頁、自訂比例）',
+      '四部和聲、聖詠和聲可自訂換行；匯出的檔名使用考卷標題',
+      '新增喇叭喚醒功能，可選擇開啟，避免使用藍牙喇叭閒置時進入待機狀態，而導致題目播放不完整'
+    ] },
+    { v: 'v11', items: [
       '新增「編輯譜例」與「空白題目」（節奏、單旋律、兩聲部），可修改題目或自己打譜出題，並可隨時復原成剛出題的樣子',
       '編輯譜例支援電腦鍵盤操作（方向鍵移動與調整半音、直接輸入音名、Ctrl／⌘＋方向鍵換八度）、編輯中播放，以及可自由拖動與調整大小的浮動鍵盤',
       '編輯譜例可單顆輸入八分音符、十六分音符',
@@ -404,32 +431,20 @@
       '長題目（8 小節以上）的單旋律、兩聲部加入曲式：樂句反覆與近系轉調，更像一首完整的樂曲',
       '單旋律、兩聲部新增弱起拍，最後一小節自動配合縮短',
       '新增獨立的更新日誌（點畫面右上角的「出題工具」版號即可查看；手機版在「設定與匯出」頁最下方）'
-    ] },
-    { v: 'App v.114', items: ['新增喇叭喚醒功能，可選擇開啟，避免使用藍牙喇叭閒置時進入待機狀態，而導致題目播放不完整'] },
-    { v: 'App v.112', items: [
-      '譜例影片新增跟隨游標，播放時會標示當下的拍點位置',
-      '聖詠和聲新增「和聲作業」作答卷樣式',
-      '電腦版預覽考卷時，右邊的考卷設定與題目列表會保留，並新增縮放功能（符合寬度、整頁、自訂比例）',
-      '四部和聲、聖詠和聲可自訂換行；匯出的檔名使用考卷標題'
-    ] },
-    { v: 'App v.111', items: ['新增聖詠和聲題', '四部和聲、聖詠和聲每題可選擇鋼琴或管風琴音色', '新增譜例影片匯出功能'] },
-    { v: 'App v.110', items: ['新增「我的考卷」：存檔、複製、改名，並可匯入、匯出檔案', '單旋律、兩聲部、找錯音每題可選擇鋼琴或長笛／低音管音色'] },
-    { v: 'App v.109', items: ['新增四部和聲「和聲作業」模式，作答卷僅顯示第一個和絃與數字低音'] },
-    { v: 'App v.108', items: [
-      '全新登場！贊助者專屬工具「音聽出考卷」：音程、和絃、節奏、單旋律、兩聲部、找錯音、音堆、四部和聲一鍵出考卷',
-      '作答卷與解答同一個版面，可匯出 PDF 與 mp3，可套用模板（考大學檔、考高中檔、自訂模板）並設定配分',
-      '支援手機操作，可加入主畫面當作 App 使用'
     ] }
   ];
   function showMakerLog() {
     var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
     $('logBody').innerHTML = MAKER_LOG.map(function (g) {
-      return '<div class="log-ver">' + esc(g.v) + '</div><ul>' + g.items.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>';
+      return '<div class="mlog-item"><div class="mlog-ver">' + esc(g.v) + '</div><ul>' + g.items.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>';
     }).join('');
+    $('logCur').textContent = '目前版本 出題工具 ' + MAKER_LOG_VER;
     $('logMask').classList.add('on');
+    $('logBody').scrollTop = $('logBody').scrollHeight;   // 最新的在最下面
     try { localStorage.setItem('earTrainer.maker.logSeen', MAKER_LOG_VER); } catch (e) {}
   }
   $('logClose').onclick = function () { $('logMask').classList.remove('on'); };
+  $('logMask').addEventListener('click', function (e) { if (e.target === $('logMask')) $('logMask').classList.remove('on'); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-log]'), function (b) { b.onclick = showMakerLog; });
   window.__makerMaybeLog = function () {
     var seen = null; try { seen = localStorage.getItem('earTrainer.maker.logSeen'); } catch (e) {}
@@ -1412,7 +1427,7 @@
         var data = await regenTry(w, s.snapshot);
         if (s.bpm && data.bpm) data.bpm = s.bpm;
         var auto = (w.__maker.titleOf ? w.__maker.titleOf(data) : null) || s.autoTitle || '';
-        var c = buildCandidate(w, s.type, data, s.snapshot, s.title || auto);
+        var c = buildCandidate(w, s.type, data, s.snapshot, (s.title ? s.title.replace(/（已編輯）$/, '') : '') || auto);
         c.section = s.section || c.section;
         c.pageBreak = !!s.pageBreak; c.breaks = s.breaks || null; c.perLine = s.perLine || null;
         c.score = s.score != null ? s.score : null;
