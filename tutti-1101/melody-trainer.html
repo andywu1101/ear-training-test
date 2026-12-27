@@ -1885,19 +1885,14 @@ function showPage(pageId) {
       document.getElementById('mel-statusBadge').textContent = `${this.clef === 'treble' ? '高音' : '低音'}｜${this.meter}拍｜${this.barsCount}小節｜${tn}${(this.meterType === 'compound' ? '♪' : '♩')} = ${this.bpm}`;
     },
 
-    /* 節奏：照勾選的節奏型逐拍抽。有調性時最後一拍不放「剛好 2 個起音」的節奏型（作者 2026-12-27，同試聽版）：
-       倒數第二個音會落在最後一拍的拍頭，不能同時是主和絃的和絃音又是 7 或 2 級。沒有可用的就用四分音符／附點四分音符 */
+    /* 節奏：照勾選的節奏型逐拍抽。有調性時最後一拍也照勾選的出（作者 2026-12-27：最後一拍可以在拍子裡面 V–I，
+       兩個起音的節奏型因此可以放在最後；v116.2 曾經排除，已拿掉） */
     genRhythm: function(lastSingle) {
       this.questionSeq = [];
       const pool = Array.from(this.selectedPatterns), T = this.totalBeats;
       /* v.106.1：兩拍節奏型只在可以放的位置參加抽選（同節奏頁） */
       for(let i=0; i<T; ){
         let cand = pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < T && twoBeatOK(i, this.beatsPerBar)));
-        if (lastSingle && i >= T - 2) {
-          const attacks = id => ALL_BLOCKS[id].lengths.length - (ALL_BLOCKS[id].tieNext || []).filter(Boolean).length;   // 拍內連結線算同一個起音
-          cand = cand.filter(id => isTwoBeat(id) ? (i === T - 2 && id === '8') : (i < T - 1 || attacks(id) !== 2));
-          if (!cand.length && i === T - 1) cand = [this.meterType === 'simple' ? '4' : '6'];
-        }
         const id = cand.length ? cand[Math.floor(Math.random() * cand.length)] : '4';
         this.questionSeq.push(id); i++;
         if (isTwoBeat(id)) { this.questionSeq.push(CONT); i++; }
@@ -1916,7 +1911,7 @@ function showPage(pageId) {
         for (let k = 0; k < L.length; k++) {
           const st = pos, en = pos + L[k] / unit, covers = [];
           for (let bb = Math.floor(st + 1e-6) + 1; bb < en - 1e-6 && bb < T; bb++) covers.push(bb);
-          ev.push({ beat: Math.floor(st + 1e-6), first: Math.abs(st - Math.round(st)) < 1e-6, tied: tiedFromPrev, covers: covers });
+          ev.push({ pos: st, end: en, beat: Math.floor(st + 1e-6), first: Math.abs(st - Math.round(st)) < 1e-6, tied: tiedFromPrev, covers: covers });
           pos = en;
           tiedFromPrev = (k < L.length - 1) ? !!(blk.tieNext && blk.tieNext[k]) : !!this.questionTie[i + span - 1];
         }
@@ -1929,7 +1924,7 @@ function showPage(pageId) {
       for (let roll = 0; roll < 80; roll++) {
         this.genRhythm(true);
         const r = TonalEngine.generate({ events: this.tonalEvents(), bpb: this.beatsPerBar, bars: this.barsCount, clef: this.clef,
-          level: level, range: this.keyRange, mode: this.keyMode, repeat: this.repeatOK, tries: 150 });
+          level: level, range: this.keyRange, mode: this.keyMode, repeat: this.repeatOK, tries: 150, deadline: t0 + 700 });
         if (r) { this.questionPitch = r.pitches; this.qKey = r.key; this._tonalDetail = r; return true; }
         if (Date.now() - t0 > 700) break;   // 排不出來就不要讓學生等太久（之後改用 Lv.1）
       }
@@ -1943,6 +1938,8 @@ function showPage(pageId) {
         this.usedLevel = this.effLevel(this.totalBeats);
         if (this.genTonal(this.usedLevel)) return;
         if (this.usedLevel > 1) { this.usedLevel = 1; if (this.genTonal(1)) return; }
+        /* 極少數節奏（例如只勾一種兩拍節奏型又一定要跨小節連結線）排不出終止：這一題不放連結線 */
+        { const keepTie = this.tieEnabled; this.tieEnabled = false; const ok = this.genTonal(1); this.tieEnabled = keepTie; if (ok) { this.usedLevel = 1; return; } }
         console.warn('有調性出題失敗，改出無調性');
         this.questionSeq = []; this.questionPitch = []; this.qKey = null;
       }
