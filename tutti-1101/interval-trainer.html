@@ -22,6 +22,7 @@
 <script src="soundfont-player.min.js"></script>
 <script>window.Soundfont||document.write('<script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"><\/script>');</script>
 <script src="piano-engine.js"></script>
+<script src="settings-memory.js"></script>
 <script src="audio-export.js"></script>
 <script src="sheet-export.js"></script>
 <script src="export-menu.js"></script>
@@ -1721,7 +1722,14 @@ function updateStaffHeader(pageId){
     }
     if(MAKER_MODE) window.__makerSetup = makerSetup;
 
+    /* v.116 設定記憶用：自訂項目的取出與放回 */
+    const memoryExtra = {
+      get: () => ({ customPool: customPool.slice() }),
+      set: (o) => { if(o && Array.isArray(o.customPool)){ customPool = ORDER.filter(k => o.customPool.indexOf(k) >= 0); renderCustom(); updateStartBtn(); updateDictCount(); } }
+    };
+
     return {
+      memoryExtra: memoryExtra,
       init: function(){
         renderCustom(); renderTabs(); updateScore(); refreshReviewCount(); updateSettingsVis();
         document.querySelectorAll('#int-modeSwitch .mode-btn').forEach(b => b.onclick = () => { mode = b.dataset.mode; document.querySelectorAll('#int-modeSwitch .mode-btn').forEach(x=>x.classList.toggle('active',x===b)); updateSettingsVis(); });
@@ -2093,6 +2101,7 @@ function updateStaffHeader(pageId){
     if(_pid && _sec && intModule.paperReview && intModule.paperReview(_pid, _sec)) return;
     if(window.EXAM && window.EXAM.isExamMode()){ intModule.examBootstrap(); }
   })();
+  SettingsMemory.init({ page: 'interval', root: 'pageIntSettings', extra: intModule.memoryExtra });   // v.116 設定記憶
   // 由 index 錯題本總覽「跳回複習」進入時，直接開啟錯題本頁
   if(location.hash === '#review') showPage('int-review');
 })();

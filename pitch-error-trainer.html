@@ -22,6 +22,7 @@
 <script src="soundfont-player.min.js"></script>
 <script>window.Soundfont||document.write('<script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"><\/script>');</script>
 <script src="piano-engine.js"></script>
+<script src="settings-memory.js"></script>
 <script src="audio-export.js"></script>
 <script src="sheet-export.js"></script>
 <script src="export-menu.js"></script>
@@ -3064,6 +3065,7 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
     peModule.refreshReviewCount();
     if(paperId && paperSec){ loadPiano(); if(peModule.paperReviewBootstrap(paperId, paperSec)) return; }
     if(examMode){ loadPiano(); peModule.examBootstrap(); return; }
+    SettingsMemory.init({ page: 'pitch-error', root: 'pagePESettings' });   // v.116 設定記憶
     if(location.hash === '#review') showPage('pe-review');
     loadPiano();
   });

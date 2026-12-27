@@ -22,6 +22,7 @@
 <script src="soundfont-player.min.js"></script>
 <script>window.Soundfont||document.write('<script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"><\/script>');</script>
 <script src="piano-engine.js"></script>
+<script src="settings-memory.js"></script>
 <script src="audio-export.js"></script>
 <script src="sheet-export.js"></script>
 <script src="export-menu.js"></script>
@@ -1815,21 +1816,39 @@ function showPage(pageId) {
     score: { c:0, t:0 }, testSession: { isRunning: false, replaysLeft: 0, totalPlays: 0 }, _ansItem: null,
 
     initSettings: function() {
+      /* v.116：單拍子、複拍子的節奏型各自記住勾選，換拍號不再改回全選（第一次＝全選；全部沒勾＝全選） */
       const grid = document.getElementById('settingsPatternGrid'); grid.innerHTML = '';
-      const order = this.meterType === 'simple' ? SIMPLE_ORDER : COMPOUND_ORDER;
+      const fam = this.meterType === 'simple' ? 'simple' : 'compound';
+      const order = fam === 'simple' ? SIMPLE_ORDER : COMPOUND_ORDER;
+      this.patSaved = this.patSaved || {};
+      if (this._gridFam) this.patSaved[this._gridFam] = Array.from(this.selectedPatterns);
+      this._gridFam = fam;
+      const keep = (this.patSaved[fam] || order).filter(id => order.indexOf(id) >= 0);
       this.selectedPatterns.clear();
+      (keep.length ? keep : order).forEach(id => this.selectedPatterns.add(id));
       order.forEach(id => {
-        this.selectedPatterns.add(id);
-        const item = document.createElement('div'); item.className = 'pattern-item selected';
+        const item = document.createElement('div'); item.className = 'pattern-item' + (this.selectedPatterns.has(id) ? ' selected' : '');
         const svgContainer = document.createElement('div'); item.appendChild(svgContainer);
         item.onclick = () => {
-          if(this.selectedPatterns.has(id)) { this.selectedPatterns.delete(id); item.classList.remove('selected'); }
+          if (this.selectedPatterns.has(id)) { this.selectedPatterns.delete(id); item.classList.remove('selected'); }
           else { this.selectedPatterns.add(id); item.classList.add('selected'); }
           document.getElementById('tp-enterBtn').disabled = this.selectedPatterns.size === 0;
         };
         grid.appendChild(item); setTimeout(() => drawMiniRhythm(svgContainer, id), 10);
       });
-      document.getElementById('tp-enterBtn').disabled = false;
+      document.getElementById('tp-enterBtn').disabled = this.selectedPatterns.size === 0;
+    },
+    /* v.116 設定記憶用：兩組節奏型勾選的取出與放回 */
+    patternMemory: function() {
+      const o = { simple: (this.patSaved || {}).simple, compound: (this.patSaved || {}).compound };
+      if (this._gridFam) o[this._gridFam] = Array.from(this.selectedPatterns);
+      return o;
+    },
+    setPatternMemory: function(o) {
+      if (!o) return;
+      this.patSaved = { simple: Array.isArray(o.simple) ? o.simple : undefined, compound: Array.isArray(o.compound) ? o.compound : undefined };
+      this._gridFam = null;
+      this.initSettings();
     },
 
     sanitizePitch: function(p) {
@@ -2936,6 +2955,7 @@ function showPage(pageId) {
   if(MAKER_MODE) makerSetup();   // 出題模式（v106.5）
   if(bootPaperReview(tpModule)){ /* 考卷回顧 */ }
   else if(window.EXAM && window.EXAM.isExamMode()){ tpModule.examBootstrap(); }
+  SettingsMemory.init({ page: 'two-part', root: 'pageTpSettings', extra: { get: () => tpModule.patternMemory(), set: v => tpModule.setPatternMemory(v) } });   // v.116 設定記憶
 
   /* 「🎵 標準音 A」按鈕：隨時可按，播放 A4（440Hz）2 秒，不影響題目播放次數 */
   (function(){

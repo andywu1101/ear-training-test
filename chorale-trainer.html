@@ -25,6 +25,7 @@
 <script src="soundfont-player.min.js"></script>
 <script>window.Soundfont||document.write('<script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"><\/script>');</script>
 <script src="piano-engine.js"></script>
+<script src="settings-memory.js"></script>
 <script src="audio-export.js"></script>
 <script src="sheet-export.js"></script>
 <script src="export-menu.js"></script>
@@ -2156,6 +2157,7 @@ function showPage(pageId) {
   }
 
   chModule.init(); loadPiano();
+  SettingsMemory.init({ page: 'chorale', root: 'pageChSettings' });   // v.116 設定記憶
   if (location.hash === '#review') showPage('ch-review');
 
   /* 「🎵 標準音 A」按鈕：隨時可按，播放 A4 2 秒（比照四部和聲） */
