@@ -163,6 +163,7 @@
     var cand;
     try { cand = buildCandidate(w, o.type, o.data, o.snapshot, o.title); }
     catch (e) { alert('出題失敗：' + e.message); return; }
+    if (o.edited) cand.edited = true;   // v.116：空白題目（自己打譜）
     if (paper.noPreview) { addItem(cand); flash('已加入：' + cand.title); return; }
     openCard(cand, null);
   };
@@ -201,9 +202,10 @@
 
   /* ---------- 預覽卡片 ---------- */
   var card = null;   // { cand, replaceId }
-  function openCard(cand, replaceId) {
+  function openCard(cand, replaceId, label) {
     card = { cand: cand, replaceId: replaceId };
-    $('cardTitle').textContent = (replaceId ? '重抽：' : '預覽：') + cand.title;
+    $('cardTitle').textContent = (label || (replaceId ? '重抽：' : '預覽：')) + cand.title;
+    $('cardEdit').style.display = EDITABLE[cand.type] ? '' : 'none';
     $('cardAdd').textContent = replaceId ? '✓ 取代原題' : '＋ 加入考卷';
     $('noPreviewCard').checked = !!paper.noPreview;
     drawCardScore();
@@ -246,7 +248,10 @@
     } else addItem(c);
     closeCard();
   };
-  $('cardRegen').onclick = async function () {
+  $('cardRegen').onclick = function () {
+    if (card.cand.edited) ask('重抽會放棄你的修改，確定嗎？', cardRegen); else cardRegen();   // v.116
+  };
+  async function cardRegen() {
     var c = card.cand;
     try {
       var w = await waitFrame(c.type);
@@ -255,7 +260,32 @@
       card.cand = n; drawCardScore(); resetCardAudio();
       $('cardTitle').textContent = (card.replaceId ? '重抽：' : '預覽：') + n.title;   // v112.8：重抽後標題跟著換
     } catch (e) { $('cardMsg').textContent = '重抽失敗：' + e.message; $('cardMsg').className = 'msg err'; }
-  };
+  }
+
+  /* ===== v.116 編輯譜例（節奏、單旋律、兩聲部；作者 2026-12-27）=====
+     左邊練習頁切到作答畫面載入這一題，用作答介面修改；完成後重新產生譜例、音檔，回到預覽卡片（列表上的題目＝「取代原題」）。
+     標題：自動標題加「（已編輯）」；作者改過的標題保留。 */
+  var EDITABLE = { rhythm: 1, melody: 1, twopart: 1 };
+  async function startEdit(c, replaceId) {
+    var w;
+    try { w = await waitFrame(c.type); } catch (e) { alert(e.message); return; }
+    if (!w.__maker.edit) { alert('這個題型還不能編輯'); return; }
+    if (card) closeCard();
+    if (isM()) setMTab('make'); else if (view !== 'edit') setView('edit');
+    showTab(c.type);
+    flash('在左邊修改，改好按「✔ 完成編輯」');
+    w.__maker.edit(c.data, function (data) {
+      var base = String(c.autoTitle || c.title).replace(/（已編輯）$/, '');
+      var auto = base + '（已編輯）';
+      var n;
+      try { n = buildCandidate(w, c.type, data, c.snapshot, auto); } catch (e) { alert('編輯失敗：' + e.message); return; }
+      n.edited = true;
+      if (c.autoTitle != null && c.title !== c.autoTitle) n.title = c.title;   // 作者改過的標題保留
+      if (c.id && !replaceId) n.id = c.id;
+      openCard(n, replaceId, '編輯：');
+    }, function () { if (!replaceId || c.id !== replaceId) openCard(c, replaceId); });
+  }
+  $('cardEdit').onclick = function () { var c = card.cand, r = card.replaceId; startEdit(c, r); };
   $('cardPlay').onclick = async function () {
     var c = card.cand;
     $('cardMsg').textContent = '產生聲音中…';
@@ -356,7 +386,8 @@
         ti.onchange = function () { it.title = ti.value.trim() || it.title; ti.value = it.title; save(); };
         var info = document.createElement('span'); info.className = 'it-info';
         info.textContent = it.layout === 'cells' ? (it.data.questions.length + ' 格') : ((it.layout === 'grand' || it.layout === 'chorale') ? (it.answers && it.answers.key ? it.answers.key.replace('：', '') : '') : '');
-        var rg = btn('🔄', '重抽', function () { regenItem(it); });
+        var rg = btn('🔄', '重抽', function () { if (it.edited) ask('重抽會放棄你的修改，確定嗎？', function () { regenItem(it); }); else regenItem(it); });   // v.116
+        var ed = EDITABLE[it.type] ? btn('✎', '編輯譜例', function () { startEdit(it, it.id); }) : null;
         var del = btn('🗑', '刪除', function () { ask('刪除第 ' + o.num + ' 題「' + it.title + '」？', function () { paper.items.splice(paper.items.indexOf(it), 1); save(); renderList(); }); });
         var extra = [];
         /* 每行小節數（節奏、單旋律）：自動／1～4；點過小節線就是「自訂」 */
@@ -481,7 +512,7 @@
         extra.forEach(function (x) { (x.dataset.row === 'r2' ? r2 : r3).appendChild(x); });
         if (r2.children.length) set.appendChild(r2);
         set.appendChild(r3);
-        var acts = document.createElement('div'); acts.className = 'it-acts'; acts.appendChild(rg); acts.appendChild(del);
+        var acts = document.createElement('div'); acts.className = 'it-acts'; if (ed) acts.appendChild(ed); acts.appendChild(rg); acts.appendChild(del);
         [r1, set, acts].forEach(function (x) { row.appendChild(x); });
         grip.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') return; e.preventDefault(); touchDrag(e, row, it, grip); });
         grip.onmousedown = function () { row.draggable = true; };

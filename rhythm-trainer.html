@@ -2267,6 +2267,7 @@ function showPage(pageId) {
     answers: function(){ return []; },
     events: function(data){ return buildExportEvents(data.seq, data, data.tie); }
   };
+  if(MAKER_MODE) window.__maker.edit = function(data, done, cancel){ mkEditStart(JSON.parse(JSON.stringify(data)), done, cancel); };   // v.116 編輯譜例
   if(MAKER_MODE) window.__maker.fromExam = function(cfg){   /* v106.8 套用模板：照本頁模擬考（examBootstrap）的出題設定，換成出題模式的快照 */
     const n = parseInt(cfg.meter.split('/')[0], 10), bpb = cfg.meterType === 'compound' ? n / 3 : n;
     const order = cfg.meterType === 'simple' ? SIMPLE_ORDER : COMPOUND_ORDER;
@@ -2275,6 +2276,82 @@ function showPage(pageId) {
                    patterns: order.filter(id => !isTwoBeat(id)) };
     return { snapshot: snap, title: makerTitle(snap) };
   };
+
+  /* ===== v.116 出考卷：編輯譜例、空白題目（?maker=1 才執行；作者 2026-12-27）=====
+     出考卷按「✎ 編輯譜例」→ __maker.edit(data, done, cancel)：把題目的正解載入成作答內容，用本頁的作答介面修改
+     （節奏鍵、⌒、音名、↓♮↑回本調、八度；節奏鍵顯示這個拍號的全部節奏型、連結線一律可用；作答本來就可輸入 1～7 八度；調號維持原題）。
+     「✔ 完成編輯」檢查每一拍、每個音都填了才交回新的題目資料（edited: true）；「取消」不改。
+     「空白題目」：照設定頁的拍號、小節數（譜號、調號）建立全空白的題目，直接進編輯，完成後交給出考卷（同出題）。 */
+  const MK_EDIT_KEEP = MAKER_FIELDS.concat(['userSeq','userTie','hasPlayed','activeSlotIdx','mode','pitchMode','lockedStartPitch']);
+  let mkEdit = null;
+  function mkEditBarInit(){
+    if(document.getElementById('mkEditBar')) return;
+    const bar = document.createElement('div'); bar.id = 'mkEditBar'; bar.className = 'mk-editbar';
+    bar.innerHTML = '<span class="mk-edit-title">✏️ 編輯譜例</span><span class="mk-edit-msg" id="mkEditMsg"></span>' +
+      '<button class="action-btn" id="mkEditCancel">取消</button><button class="action-btn btn-submit" id="mkEditDone">✔ 完成編輯</button>';
+    const top = document.querySelector('#pageRhyPractice .practice-top-fixed'); top.insertBefore(bar, top.firstChild);
+    document.getElementById('mkEditCancel').onclick = () => mkEditEnd(false);
+    document.getElementById('mkEditDone').onclick = () => mkEditEnd(true);
+  }
+  function mkEditStart(data, done, cancel){
+    if(mkEdit) mkEditEnd(false, true);
+    const m = rhyModule, keep = {};
+    MK_EDIT_KEEP.forEach(k => { keep[k] = m[k]; }); keep.selectedPatterns = new Set(m.selectedPatterns);
+    mkEdit = { done: done, cancel: cancel, keep: keep, timbre: data.timbre };
+    m.meter = data.meter; m.meterType = data.meterType; m.barsCount = data.barsCount; m.beatsPerBar = data.beatsPerBar;
+    m.totalBeats = data.barsCount * data.beatsPerBar; m.bpm = data.bpm || 80; m.tieEnabled = true; m.mode = 'practice';
+    m.selectedPatterns = new Set(m.meterType === 'simple' ? SIMPLE_ORDER : COMPOUND_ORDER);
+    const T = m.totalBeats;
+    if(data.pitchMode) m.pitchMode = data.pitchMode; if(data.startPitch) m.lockedStartPitch = data.startPitch;
+    m.questionSeq = data.seq ? data.seq.slice() : Array(T).fill('placeholder');   // 主譜表依它估寬度
+    m.userSeq = data.seq ? data.seq.slice() : Array(T).fill('placeholder');
+    m.userTie = data.tie ? data.tie.slice() : Array(T).fill(false);
+    m.hasPlayed = true; m.activeSlotIdx = 0;
+    mkEditBarInit(); document.getElementById('mkEditMsg').textContent = '';
+    document.body.classList.add('maker-editing');
+    m.renderKeypad(); showPage('rhy-practice');
+    setTimeout(() => m.updateUI(), 150);
+  }
+  function mkEditEnd(ok, silent){
+    const e = mkEdit; if(!e) return;
+    const m = rhyModule; let data = null;
+    if(ok){
+      const msg = mkEditCheck(); if(msg){ document.getElementById('mkEditMsg').textContent = '⚠ ' + msg; return; }
+      data = { seq: m.userSeq.slice(), tie: m.userTie.slice(), startPitch: m.lockedStartPitch,
+               barsCount: m.barsCount, beatsPerBar: m.beatsPerBar, meter: m.meter, meterType: m.meterType, pitchMode: m.pitchMode, bpm: m.bpm };
+      data.edited = true; if(e.timbre) data.timbre = e.timbre;
+    }
+    MK_EDIT_KEEP.forEach(k => { m[k] = e.keep[k]; }); m.selectedPatterns = e.keep.selectedPatterns;
+    mkEdit = null; document.body.classList.remove('maker-editing');
+    showPage('rhy-settings');
+    if(silent) return;
+    if(ok) e.done(data); else if(e.cancel) e.cancel();
+  }
+  function mkEditCheck(){
+    const m = rhyModule, barOf = i => Math.floor(i / m.beatsPerBar) + 1;
+    for(let i = 0; i < m.userSeq.length; i++) if(m.userSeq[i] === 'placeholder') return '第 ' + barOf(i) + ' 小節的節奏還沒填完';
+    return null;
+  }
+  /* 空白題目：調號選單（無調號或 24 個大小調）＋按鈕，放在「出題」下面 */
+  function mkBlankInit(){
+    const enter = document.getElementById('rhy-enterBtn'); if(!enter || document.getElementById('mkBlankBtn')) return;
+    const row = document.createElement('div'); row.className = 'mk-blank-row';
+
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'mkBlankBtn'; b.className = 'mk-blank-btn'; b.textContent = '📝 空白題目（自己打譜）';
+    row.appendChild(b); enter.parentNode.insertBefore(row, enter.nextSibling);
+    b.onclick = () => {
+      const m = rhyModule;
+      const bars = parseInt(document.getElementById('rhy-barsSelect').value, 10);
+      let bpb = parseInt(m.meter.split('/')[0], 10); if(m.meterType === 'compound') bpb /= 3;
+      const bpm = parseInt(document.getElementById('rhy-bpm').value, 10);
+      const data = { meter: m.meter, meterType: m.meterType, barsCount: bars, beatsPerBar: bpb, bpm: bpm, pitchMode: m.pitchMode, startPitch: m.lockedStartPitch };
+      mkEditStart(data, d => {
+        const snap = makerSnapshot(m); snap.barsCount = bars; snap.beatsPerBar = bpb; snap.totalBeats = bars * bpb; snap.bpm = bpm;
+        const o = { type: 'rhythm', data: d, snapshot: snap, title: makerTitle(snap) + '（已編輯）', edited: true };
+        if(window.parent && window.parent.__makerOffer) window.parent.__makerOffer(o);
+      }, null);
+    };
+  }
   function makerSetup(){
     document.body.classList.add('maker-mode');
     const st = document.createElement('style');
@@ -2282,6 +2359,9 @@ function showPage(pageId) {
       ' body.maker-mode #pageRhySettings .switch-group:has(#rhy-modeSwitch), body.maker-mode #testReplayWrapper { display:none !important; }';
     document.head.appendChild(st);
     const enter = document.getElementById('rhy-enterBtn'); if(enter) enter.textContent = '➕ 出題';
+    /* v.116：編輯譜例、空白題目的樣式與按鈕 */
+    const st2 = document.createElement('style'); st2.textContent = '.mk-editbar{display:none;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;margin:0 0 8px;background:#fff7ec;border:1px solid #e8c79a;border-radius:10px}body.maker-editing .mk-editbar{display:flex}.mk-edit-title{font-weight:700;color:#8a4b00}.mk-edit-msg{flex:1;min-width:120px;color:#a6493b;font-size:13px}.mk-blank-row{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin:12px 0 0}.mk-blank-row select{padding:6px 8px;border-radius:8px;border:1px solid var(--panel-border,#ccc)}.mk-blank-btn{padding:10px 18px;border-radius:999px;border:1px solid var(--accent,#2f4a6d);background:#fff;color:var(--accent,#2f4a6d);font-weight:700;cursor:pointer}body.maker-editing .top-bar-practice,body.maker-editing #tuningABtn,body.maker-editing #rhy-submitBtn,body.maker-editing #rhy-playBtn{display:none!important}'; document.head.appendChild(st2);
+    mkBlankInit();
   }
 
   window.rhyModule = rhyModule;
