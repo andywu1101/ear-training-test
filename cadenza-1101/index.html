@@ -151,6 +151,7 @@
   .empty{ color:var(--ink-soft); font-size:13.5px; padding:24px 6px; line-height:1.7; }
   .sec{ margin-bottom:12px; background:#fff; border:1px solid var(--panel-border); border-radius:16px; box-shadow:0 2px 10px rgba(0,0,0,.05); padding:12px 14px; }
   .sec-name{ display:flex; align-items:center; gap:6px; font-weight:700; font-size:15px; margin-bottom:10px; }
+  .sec-mv{ display:inline-flex; gap:2px; } .sec-mv .ib{ padding:2px 6px; font-size:12px; } .sec-mv .ib:disabled{ opacity:.25; cursor:default; }
   .sec-name input{ font:inherit; border:1px solid transparent; background:transparent; border-radius:6px; padding:2px 5px; width:200px; }
   .sec-name input:hover, .sec-name input:focus{ border-color:var(--panel-border); background:#fff; }
   .it{ display:flex; align-items:center; gap:6px; background:var(--panel); border:1px solid var(--panel-border); border-radius:12px; padding:7px 10px; margin-bottom:8px; }
@@ -295,6 +296,13 @@
   .barhit:hover{ background:rgba(51,65,92,.18); }
   .barhit.at-break{ background:rgba(51,65,92,.08); }
   .auto-break{ position:absolute; right:0; top:0; font-size:11px; color:var(--wrong); }
+  /* v.116.20 每頁間距工具列（在每頁上方；不跟著預覽縮放，字一直是正常大小） */
+  .pg-wrap{ display:flex; flex-direction:column; align-items:stretch; }
+  .pg-bar{ zoom:var(--pgi,1); width:calc(210mm * var(--pgz,1)); display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:6px; font-size:13px; color:var(--ink-soft,#666); padding:0 2px 4px; min-height:24px; font-family:inherit; }
+  .pg-b{ min-width:28px; height:26px; border-radius:7px; border:1px solid var(--panel-border,#ccc); background:#fff; cursor:pointer; font-size:14px; padding:0 6px; }
+  .pg-b:disabled{ opacity:.3; cursor:default; }
+  .pg-st{ min-width:78px; text-align:center; font-weight:700; color:var(--ink,#333); }
+  .pg-short{ color:var(--wrong,#c0392b); font-weight:700; margin-right:auto; }
 
   /* ---- 卡片 ---- */
   .mask{ position:fixed; inset:0; background:rgba(20,18,14,.45); display:none; align-items:center; justify-content:center; z-index:50; }
@@ -443,7 +451,7 @@
     #printArea{ display:block; }
     #printArea .page{ box-shadow:none; page-break-after:always; break-after:page; }
     #printArea .page:last-child{ page-break-after:auto; break-after:auto; }
-    .barhit, .auto-break, .pv-ctl{ display:none !important; }
+    .barhit, .auto-break, .pv-ctl, .pg-bar{ display:none !important; }
   }
 </style>
 </head>
@@ -546,7 +554,7 @@
     <div class="list-head">
       <span>題目列表</span><span class="total" id="totalScore"></span><span class="spacer"></span>
       <label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" id="noPreviewTop"> 出題後直接加入</label>
-      <button class="tb-btn pb-reset" id="btnPbReset" title="把所有手動換頁都回到自動" style="display:none">↺ 換頁復原</button><button class="tb-btn" id="btnClear">清空考卷</button>
+      <button class="tb-btn pb-reset" id="btnSecReset" title="大題順序回到預設" style="display:none">↺ 大題順序回到預設</button><button class="tb-btn pb-reset" id="btnPbReset" title="把所有手動換頁都回到自動" style="display:none">↺ 換頁復原</button><button class="tb-btn" id="btnClear">清空考卷</button>
     </div>
     <div id="list"></div>
   </div>

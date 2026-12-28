@@ -17,17 +17,23 @@
     { id: 'fourpart', label: '四部和聲', page: 'four-part-trainer.html', on: true },
     { id: 'chorale', label: '聖詠和聲', page: 'chorale-trainer.html', on: true }   // v111
   ];
-  /* 大題：順序固定（v106.8 起比照大學檔模擬考的順序與名稱） */
+  /* 大題：預設順序（v106.8 起比照大學檔模擬考的順序與名稱）。
+     v.116.20（作者 2026-12-28）：單旋律、兩聲部分調性／非調性、記憶（1 小節）、長篇（8 小節以上，不含弱起小節），調性在前；
+     原本的 id（melody、memMelody、twopart、memTwopart）留給非調性，作者改過的大題名稱跟著留下。大題順序可以自己移動（paper.secOrder）。 */
   var SECTIONS = [
     { id: 'pitcherr', name: '音高的辨認' },
     { id: 'interval', name: '音程' }, { id: 'chord', name: '和絃性質判斷' },
     { id: 'rhythm', name: '節奏' }, { id: 'memRhythm', name: '記憶節奏' },
-    { id: 'melody', name: '單旋律' }, { id: 'memMelody', name: '記憶旋律' },
-    { id: 'twopart', name: '兩聲部' }, { id: 'memTwopart', name: '記憶兩聲部' },
+    { id: 'melodyT', name: '調性單旋律' }, { id: 'melody', name: '非調性單旋律' },
+    { id: 'memMelodyT', name: '調性記憶旋律' }, { id: 'memMelody', name: '非調性記憶旋律' },
+    { id: 'longMelodyT', name: '長篇調性單旋律' }, { id: 'longMelody', name: '長篇非調性單旋律' },
+    { id: 'twopartT', name: '調性兩聲部' }, { id: 'twopart', name: '非調性兩聲部' },
+    { id: 'memTwopartT', name: '調性記憶兩聲部' }, { id: 'memTwopart', name: '非調性記憶兩聲部' },
+    { id: 'longTwopartT', name: '長篇調性兩聲部' }, { id: 'longTwopart', name: '長篇非調性兩聲部' },
     { id: 'pitchstack', name: '音堆辨認' }, { id: 'fourpart', name: '四部和聲' },
     { id: 'chorale', name: '聖詠和聲' }
   ];
-  var CN = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+  var CN = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十'];
 
   function $(id) { return document.getElementById(id); }
   function today() { var d = new Date(), p = function (x) { return String(x).padStart(2, '0'); }; return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()); }
@@ -44,7 +50,51 @@
     p.sectionScores = p.sectionScores || {};
     p.items = p.items || [];
     p.items.forEach(noEdTitle);
+    p.items.forEach(function (it) {   // v.116.20：沒改過的標題換成新的命名
+      var na = normTitle(it.type, it.autoTitle != null ? it.autoTitle : it.title, it.snapshot);
+      if (it.autoTitle == null || it.title === it.autoTitle) it.title = na;
+      it.autoTitle = na;
+      if (it.orig && it.orig.title) it.orig.title = normTitle(it.type, it.orig.title, it.snapshot);
+    });
     return p;
+  }
+  /* ---------- v.116.20 小題自動命名（作者 2026-12-28）----------
+     音程、和絃：程度固定的用固定名稱；自訂（含模擬考）照選了哪些：不超過 4 種全部列出，相同的後半段合併（大、小二度；大二、小三度；增、減、半減七和絃；大三、屬七和絃），
+     超過 4 種寫「混合音程」「混合和絃」。單旋律、兩聲部不寫弱起；調名不留空格（G大調）。 */
+  function poolName(pool, order, label, tail, mixed) {
+    var ks = order.filter(function (k) { return pool.indexOf(k) >= 0; });
+    if (!ks.length) return null;
+    if (ks.length > 4) return mixed;
+    if (ks.length === 1) return label[ks[0]];
+    var rx = tail === '度' ? /^(完全|大|小|增|減)(.度)$/ : /^(大|小|增|減|屬|半減)(.和絃)$/;   // 品質＋後半段（二度、七和絃…）
+    var parts = ks.map(function (k) { var m = label[k].match(rx); return m ? { q: m[1], f: m[2], full: label[k] } : { q: null, f: null, full: label[k] }; });
+    if (parts.every(function (x) { return x.f && x.f === parts[0].f; })) return parts.map(function (x) { return x.q; }).join('、') + parts[0].f;
+    /* 不同度數／種類：相鄰同一類的合併（大、小三、完全五度；大、小三、屬七和絃） */
+    var groups = [];
+    parts.forEach(function (x) { var g = groups[groups.length - 1]; if (x.f && g && g.f === x.f) g.qs.push(x.q); else groups.push({ f: x.f, qs: [x.q], full: x.full }); });
+    return groups.map(function (g) {
+      if (!g.f) return g.full.slice(-tail.length) === tail ? g.full.slice(0, -tail.length) : g.full;
+      return g.qs.join('、') + g.f.slice(0, -tail.length);
+    }).join('、') + tail;
+  }
+  function normTitle(type, t, snap) {   // load() 在檔案開頭就會呼叫，對照表寫在函式裡面
+    var IV_LABEL = { P1: '完全一度', m2: '小二度', M2: '大二度', m3: '小三度', M3: '大三度', P4: '完全四度', A4_d5: '增四/減五', P5: '完全五度', m6: '小六度', M6: '大六度', m7: '小七度', M7: '大七度', P8: '完全八度' };
+    var IV_ORDER = ['P1', 'M2', 'm2', 'M3', 'm3', 'P4', 'A4_d5', 'P5', 'M6', 'm6', 'M7', 'm7', 'P8'];   // 同度數：大在小前面（同和絃）
+    var CH_LABEL = { major: '大三和絃', minor: '小三和絃', augmented: '增三和絃', diminished: '減三和絃', major7: '大七和絃', dominant7: '屬七和絃', minor7: '小七和絃', halfDim7: '半減七和絃', dim7: '減七和絃', augmented7: '增七和絃',
+                     major9: '大九和絃', minor9: '小九和絃', dominant9: '屬九和絃', dominant7b9: '屬七降九和絃', halfDim9: '半減九和絃' };
+    var CH_ORDER = ['major', 'minor', 'augmented', 'diminished', 'major7', 'minor7', 'dominant7', 'augmented7', 'dim7', 'halfDim7', 'major9', 'minor9', 'dominant9', 'dominant7b9', 'halfDim9'];
+    var CH_LEVEL = { 1: '大、小三和絃', 2: '大、小、增、減三和絃', 3: '大、小、屬七和絃', 4: '全部七和絃', 5: '三、七和絃混合', 6: '常用九和絃' };
+    if (type === 'interval' && snap && snap.pool) {
+      if (snap.levelId >= 1 && snap.levelId <= 3 && snap.levelName) return snap.levelName;
+      return poolName(snap.pool, IV_ORDER, IV_LABEL, '度', '混合音程') || t;
+    }
+    if (type === 'chord' && snap && snap.pool) {
+      if (CH_LEVEL[snap.levelId]) return CH_LEVEL[snap.levelId];
+      return poolName(snap.pool, CH_ORDER, CH_LABEL, '和絃', '混合和絃') || t;
+    }
+    t = String(t == null ? '' : t);
+    if (type === 'melody' || type === 'twopart') t = t.replace(/ 弱起.*$/, '');
+    return t.replace(/([A-Ga-g][♯♭#b]?) ([大小]調)/g, '$1$2');
   }
   /* v.116.12（作者 2026-12-28）：標題不再加「（已編輯）」；舊題目自動加上的去掉（作者自己改過的標題不動） */
   function noEdTitle(it) {   // load() 在檔案開頭就會呼叫，所以規則寫在函式裡面（不能用後面才指定的變數）
@@ -80,14 +130,37 @@
 
   function sectionOf(type, data) {
     if (type === 'rhythm') return data.barsCount === 1 ? 'memRhythm' : 'rhythm';
-    if (type === 'melody') return data.barsCount === 1 ? 'memMelody' : 'melody';
-    if (type === 'twopart') return data.barsCount === 1 ? 'memTwopart' : 'twopart';
+    if (type === 'melody' || type === 'twopart') {   // v.116.20：小節數不含弱起小節；有調號＝調性
+      var n = (data.barsCount || 0) - (data.pickup8 ? 1 : 0), base = type === 'melody' ? 'Melody' : 'Twopart';
+      var id = n <= 1 ? 'mem' + base : n >= 8 ? 'long' + base : type;
+      return id + (data.key ? 'T' : '');
+    }
     return type;
   }
-  /* 依大題順序排好的題目，附上編號 */
+  /* v.116.20：大題順序（作者可以移動）。paper.secOrder 沒有的大題照預設順序插在前一個預設大題後面 */
+  function secOrder() {
+    var cur = (paper.secOrder || []).filter(function (id) { return SECTIONS.some(function (s) { return s.id === id; }); });
+    SECTIONS.forEach(function (s, i) {
+      if (cur.indexOf(s.id) >= 0) return;
+      var at = 0;
+      for (var j = i - 1; j >= 0; j--) { var k = cur.indexOf(SECTIONS[j].id); if (k >= 0) { at = k + 1; break; } }
+      cur.splice(at, 0, s.id);
+    });
+    return cur;
+  }
+  function secOrderCustom() { var d = SECTIONS.map(function (s) { return s.id; }).join(','); return !!paper.secOrder && secOrder().join(',') !== d; }
+  function moveSec(id, dir) {   // 跟上一個／下一個「有題目的」大題交換位置
+    var ord = secOrder(), used = ordered().map(function (g) { return g.sec; });
+    var i = used.indexOf(id), j = i + dir; if (i < 0 || j < 0 || j >= used.length) return;
+    var a = ord.indexOf(id), b = ord.indexOf(used[j]); ord[a] = used[j]; ord[b] = id;
+    paper.secOrder = ord; save(); renderList(); renderPreview();
+  }
+  /* 依大題順序排好的題目，附上編號（大題每次都依題目內容重新判斷：舊考卷、模板、編輯後改了調性或小節數都會放到對的大題） */
   function ordered() {
     var out = [], n = 0;
-    SECTIONS.forEach(function (s) {
+    paper.items.forEach(function (it) { if (it.data) it.section = sectionOf(it.type, it.data); });
+    secOrder().forEach(function (sid) {
+      var s = { id: sid };
       var its = paper.items.filter(function (it) { return it.section === s.id; });
       if (!its.length) return;
       out.push({ sec: s.id, items: its.map(function (it) { n++; return { it: it, num: n }; }) });
@@ -179,6 +252,7 @@
   };
   function buildCandidate(w, type, data, snapshot, title) {
     var xml = w.__maker.musicxml(data);
+    title = normTitle(type, title, snapshot);   // v.116.20
     return { id: uid(), type: type, section: sectionOf(type, data), title: title, autoTitle: title, data: data, snapshot: snapshot,
              xml: xml, answers: w.__maker.answers(data), layout: (type === 'interval' || type === 'chord') ? 'cells' : (type === 'fourpart' ? 'grand' : (type === 'pitchstack' ? 'stack' : (type === 'chorale' ? 'chorale' : 'lines'))),
              chSvg: w.__maker.paper ? w.__maker.paper(data) : undefined,   // v111 聖詠和聲：練習頁畫好的譜（作答卷／解答卷；不存進 localStorage，見 prepChorale）
@@ -428,6 +502,7 @@
       '新增「填空」與「首音提示」：可逐拍選擇題目給的與要學生填寫的部分，作答卷第一個音以虛線符頭標示，並可用「考題預覽」查看作答卷的樣子',
       '小節數最多可設定 64 小節，長題目依樂句出題，8 小節以上加入樂句反覆與近系轉調，一題超過一頁時自動跨頁排版',
       '單旋律、兩聲部新增弱起拍，最後一小節自動配合縮短',
+      '考卷最佳化排版功能',
       '新增獨立的更新日誌（點畫面右上角的「出題工具」版號即可查看；手機版在「設定與匯出」頁最下方）'
     ] }
   ];
@@ -641,6 +716,7 @@
     }
     var starts = pageStarts();
     $('btnPbReset').style.display = paper.items.some(function (x) { return x.pageBreak; }) ? '' : 'none';
+    $('btnSecReset').style.display = secOrderCustom() ? '' : 'none';   // v.116.20
     groups.forEach(function (g, gi) {
       if (gi) box.appendChild(pageGap(g.items[0].it, starts));
       var sec = document.createElement('div'); sec.className = 'sec';
@@ -649,6 +725,11 @@
       var inp = document.createElement('input'); inp.value = secName(g.sec);
       inp.onchange = function () { paper.sectionNames[g.sec] = inp.value.trim() || SECTIONS.filter(function (s) { return s.id === g.sec; })[0].name; save(); renderList(); };
       hn.appendChild(inp);
+      /* v.116.20：整個大題上下移動（小題跟著走） */
+      var mv = document.createElement('span'); mv.className = 'sec-mv';
+      var up = btn('▲', '整個大題往上移', function () { moveSec(g.sec, -1); }), dn = btn('▼', '整個大題往下移', function () { moveSec(g.sec, 1); });
+      up.disabled = gi === 0; dn.disabled = gi === groups.length - 1;
+      mv.appendChild(up); mv.appendChild(dn); hn.appendChild(mv);
       var sc = document.createElement('label'); sc.className = 'sc-in'; sc.title = '大題配分（空白＝不印）';
       sc.innerHTML = '<span>配分</span>';
       var si = document.createElement('input'); si.type = 'text'; si.inputMode = 'decimal';
@@ -886,8 +967,9 @@
       busy(null); openCard(c, it.id);
     } catch (e) { busy(null); alert('重抽失敗：' + e.message); }
   }
+  $('btnSecReset').onclick = function () { delete paper.secOrder; save(); renderList(); renderPreview(); flash('大題順序已回到預設'); };
   $('btnPbReset').onclick = function () {
-    paper.items.forEach(function (x) { x.pageBreak = false; }); save(); renderList(); renderPreview(); flash('換頁已全部回到自動');
+    paper.items.forEach(function (x) { x.pageBreak = false; delete x.pageGap; }); delete paper.page1Gap; save(); renderList(); renderPreview(); flash('換頁已全部回到自動');
   };
   $('btnClear').onclick = function () {
     if (!paper.items.length) return;
@@ -918,7 +1000,7 @@
       ln.innerHTML = '<span class="pg-lab">第 ' + st.page + ' 頁' + (st.manual ? '' : '（自動）') + '</span>';
       if (st.manual) {
         var rv = document.createElement('button'); rv.type = 'button'; rv.className = 'pg-rv'; rv.textContent = '↺ 復原'; rv.title = '回到自動換頁';
-        rv.onclick = function (e) { e.stopPropagation(); it.pageBreak = false; save(); renderList(); renderPreview(); };
+        rv.onclick = function (e) { e.stopPropagation(); it.pageBreak = false; delete it.pageGap; save(); renderList(); renderPreview(); };
         rv.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
         ln.appendChild(rv);
       }
@@ -956,7 +1038,7 @@
       document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
       ghost.remove(); ln.classList.remove('pg-src');
       var to = target ? byId(target.dataset.id) : null;
-      if (to && to !== it) { it.pageBreak = false; to.pageBreak = true; save(); renderList(); renderPreview(); }
+      if (to && to !== it) { it.pageBreak = false; to.pageBreak = true; if (it.pageGap != null) { to.pageGap = it.pageGap; delete it.pageGap; } save(); renderList(); renderPreview(); }   // v.116.20：這頁的間距微調跟著線走
       else renderList();
     }
     document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
@@ -981,7 +1063,7 @@
       var st = document.createElement('div'); st.className = 'sec-title';
       st.style.fontSize = d.sec + 'px'; st.textContent = CN[gi] + '、' + secName(g.sec) + scoreText(paper.sectionScores[g.sec]);
       st.style.marginTop = (gi ? d.secGap : 0) + 'px'; st.style.marginBottom = '2px';
-      blocks.push({ el: st, keepNext: true, sec: true });
+      blocks.push({ el: st, keepNext: true, sec: true, adj: gi > 0 });   // adj：題與題之間（v.116.20 每頁可調）
       var playable = interactive && mode === 'key';   // 預覽解答：每題標題後面有播放鈕（列印不會出現）
       if (g.sec === 'pitchstack') {
         /* 音堆：一律大譜表接成一行三格，每格一題、只印題號；⤓ 的題目從新的一行（新的一頁）開始 */
@@ -994,7 +1076,7 @@
           var rel = Engrave.renderStackRow(row.map(function (o) { return o.it; }), row.map(function (o) { return o.num; }), mode, d);
           if (playable) row.forEach(function (o, i) { addPlayControls(rel.__numEls[i], o.it); });
           rel.style.marginTop = (ri ? d.itemGap : 2) + 'px';
-          blocks.push({ el: rel, item: row[0].it, firstInSec: ri === 0 });
+          blocks.push({ el: rel, item: row[0].it, firstInSec: ri === 0, adj: ri > 0 });
         });
         return;
       }
@@ -1006,7 +1088,7 @@
         } : null);
         if (playable) addPlayControls(el.querySelector('.item-title'), it);
         el.style.marginTop = (ii ? d.itemGap : 2) + 'px';
-        blocks.push({ el: el, item: it, firstInSec: ii === 0 });
+        blocks.push({ el: el, item: it, firstInSec: ii === 0, adj: ii > 0 });
       });
     });
     blocks.forEach(function (b) { meas.appendChild(b.el); });
@@ -1027,8 +1109,8 @@
     }, []);
     blocks.forEach(function (b) { if (b.cont) measure(b); });
     /* 分頁：同一題不跨頁；大題標題跟著第一題走；⤓ 強制換頁 */
-    var pages = [[]], used = 0;
-    autoBreakIds = {}; midBreaks = {};
+    var pages = [[]], used = 0, meta = [{ forced: true }];
+    midBreaks = {};
     blocks.forEach(function (b, i) {
       var cur = pages[pages.length - 1];
       var forced = b.item && b.item.pageBreak && !b.firstInSec && !b.cont;
@@ -1036,19 +1118,55 @@
       var need = b.h + (b.keepNext && blocks[i + 1] ? blocks[i + 1].h : 0);
       var top = !cur.length ? b.mt : 0;   // 頁首的上邊距不算
       if (cur.length && (forced || forcedSec || used + need - top > innerH)) {
-        if (!forced && !forcedSec && !b.cont) { var it = b.item || (blocks[i + 1] && blocks[i + 1].item); if (it) autoBreakIds[it.id] = true; }
+        var it = null;
+        if (!forced && !forcedSec && !b.cont) it = b.item || (blocks[i + 1] && blocks[i + 1].item);
         if (b.cont) midBreaks[b.item.id] = (midBreaks[b.item.id] || 0) + 1;   // 一題中間換頁（列表的頁碼要算進去）
         pages.push([]); cur = pages[pages.length - 1]; used = 0;
+        meta.push({ forced: forced || forcedSec, cont: !!b.cont, autoId: it ? it.id : null });
       }
-      if (!cur.length) b.el.style.marginTop = '0px';
       cur.push(b); used += (cur.length === 1 ? b.h - b.mt : b.h);
+    });
+    /* v.116.20（作者 2026-12-28）每頁間距：
+       1) 你拖換頁線讓一頁多放了題目（自動換出來的頁，下一頁是手動換頁）：題與題之間的間距縮到 0 放得下，就併回上一頁；放不下就照常換頁，上一頁顯示還差幾 mm。
+       2) 每頁剩下的空間平均加到題與題之間（每個最多 +15 mm；最後一頁靠上）；放不下（擠進來的）就平均縮小。
+       3) 每頁可以手動 −／＋（1 mm），記在該頁第一題（it.pageGap；第 1 頁記在 paper.page1Gap），拖換頁線時跟著線走。 */
+    var MAXADD = 15 * MM;
+    function pageH(pg, zero) { return pg.reduce(function (a, b, k) { return a + (k === 0 ? b.h - b.mt : (zero && b.adj ? b.h - b.mt : b.h)); }, 0); }
+    for (var pi = 1; pi < pages.length; pi++) {
+      var nx = meta[pi + 1];
+      if (meta[pi].forced || meta[pi].cont || !nx || !nx.forced || meta[pi - 1].cont) continue;
+      var both = pages[pi - 1].concat(pages[pi]);
+      var zh = pageH(both, true);
+      if (zh <= innerH + 0.5) { pages.splice(pi - 1, 2, both); meta.splice(pi, 1); pi--; }
+      else meta[pi - 1].short = Math.ceil((zh - innerH) / MM);
+    }
+    autoBreakIds = {};
+    meta.forEach(function (m) { if (m.autoId) autoBreakIds[m.autoId] = true; });
+    var keyOf = function (pi) { var pg = pages[pi], b0 = pg[0]; if (pi === 0) return paper; if (b0.cont) return null; return b0.item || (pg[1] && pg[1].item) || null; };
+    if (mode === 'blank') {   // 不是某一頁第一題的微調清掉（頁的第一題換了＝回到自動）
+      var keys = pages.map(function (pg, pi) { return keyOf(pi); });
+      paper.items.forEach(function (it) { if (it.pageGap != null && keys.indexOf(it) < 0) delete it.pageGap; });
+    }
+    var gapInfo = pages.map(function (pg, pi) {
+      var gs = pg.filter(function (b, k) { return k > 0 && b.adj; }).map(function (b) { return b.mt; });
+      var n = gs.length, mx = n ? Math.max.apply(null, gs) : 0, sumG = gs.reduce(function (a, g) { return a + g; }, 0);
+      var free = innerH - pageH(pg, false);
+      var tot = function (dl) { return gs.reduce(function (a, g) { return a + Math.max(0, g + dl); }, 0); };
+      var solve = function (target) { var lo = -mx, hi = 0; for (var k = 0; k < 40; k++) { var md = (lo + hi) / 2; if (tot(md) > target) hi = md; else lo = md; } return lo; };
+      var auto = !n ? 0 : free >= 0 ? (pi === pages.length - 1 ? 0 : Math.min(MAXADD, free / n)) : solve(sumG + free);
+      var dmax = !n ? 0 : free >= 0 ? free / n : auto;
+      var key = keyOf(pi), u = key ? (key === paper ? paper.page1Gap : key.pageGap) || 0 : 0;
+      var dl = Math.max(-mx, Math.min(dmax, auto + u * MM));
+      pg.forEach(function (b, k) { if (k > 0 && b.adj) b.el.style.marginTop = Math.max(0, b.mt + dl) + 'px'; });
+      return { n: n, key: key, u: u, canDn: n > 0 && dl - MM >= -mx - 0.01, canUp: n > 0 && dl + MM <= dmax + 0.01, short: meta[pi].short };
     });
     meas.remove();
     return pages.map(function (pg, pi) {
       var page = document.createElement('div'); page.className = 'page';
       var inn = document.createElement('div'); inn.className = 'page-in';
       inn.style.left = d.mSide + 'mm'; inn.style.top = d.mTop + 'mm'; inn.style.width = cw + 'px';
-      pg.forEach(function (b) {
+      pg.forEach(function (b, k) {
+        if (k === 0) b.el.style.marginTop = '0px';
         inn.appendChild(b.el);
         if (interactive && b.item && autoBreakIds[b.item.id] && pi > 0 && pg[0] === b) {
           var n = document.createElement('div'); n.className = 'auto-break'; n.textContent = '上一頁放不下，自動換頁';
@@ -1056,7 +1174,22 @@
         }
       });
       page.appendChild(inn);
-      return page;
+      if (!interactive) return page;
+      var gi = gapInfo[pi], wrap = document.createElement('div'); wrap.className = 'pg-wrap';
+      var bar = document.createElement('div'); bar.className = 'pg-bar';
+      if (gi.short) { var sh = document.createElement('span'); sh.className = 'pg-short'; sh.textContent = '這頁放不下：間距縮到最小還差 ' + gi.short + ' mm，已自動換頁'; bar.appendChild(sh); }
+      if (gi.key && gi.n) {
+        var lab = document.createElement('span'); lab.className = 'pg-st'; lab.textContent = gi.u ? '間距 ' + (gi.u > 0 ? '+' : '−') + Math.abs(gi.u) + ' mm' : '自動';
+        var setU = function (v) { if (gi.key === paper) { if (v) paper.page1Gap = v; else delete paper.page1Gap; } else { if (v) gi.key.pageGap = v; else delete gi.key.pageGap; } save(); renderPreview(); };
+        var mk = function (t, ti, on, fn) { var x = document.createElement('button'); x.type = 'button'; x.className = 'pg-b'; x.textContent = t; x.title = ti; x.disabled = !on; x.onclick = fn; return x; };
+        bar.appendChild(document.createTextNode('第 ' + (pi + 1) + ' 頁　'));
+        bar.appendChild(mk('−', '這一頁的題目間距縮小 1 mm', gi.canDn, function () { setU(gi.u - 1); }));
+        bar.appendChild(lab);
+        bar.appendChild(mk('＋', '這一頁的題目間距加大 1 mm', gi.canUp, function () { setU(gi.u + 1); }));
+        bar.appendChild(mk('↺', '這一頁的間距回到自動', !!gi.u, function () { setU(0); }));
+      }
+      wrap.appendChild(bar); wrap.appendChild(page);
+      return wrap;
     });
   }
   /* ---------- v114 喇叭喚醒（作者）：小耳朵開啟時，背景播 1Hz、1% 的正弦波（聽不到），讓藍牙喇叭不進入待機；
@@ -1378,7 +1511,7 @@
     ask('套用「' + name + '」會清空目前考卷的 ' + paper.items.length + ' 題，確定嗎？', fn);
   }
   /* 依序出題；全部成功才換掉目前的考卷（中途失敗不會動到原本的題目） */
-  async function runTemplate(name, jobs, secNames, secScores) {
+  async function runTemplate(name, jobs, secNames, secScores, secOrd) {
     stopPlayer();
     var out = [];
     try {
@@ -1388,6 +1521,7 @@
       }
     } catch (e) { busy(null); alert('套用模板失敗：' + e.message + '\n原本的考卷沒有變動。'); return; }
     paper.items = out; paper.sectionNames = secNames; paper.sectionScores = secScores;
+    if (secOrd) paper.secOrder = secOrd; else delete paper.secOrder;   // v.116.20 大題順序跟著模板
     delete paper.savedId;   // v110：套用模板＝新的考卷，不再對應「我的考卷」裡的那一張
     save(); busy(null); setView('edit'); flash('✓ 已套用「' + name + '」，共 ' + out.length + ' 題');
   }
@@ -1425,15 +1559,15 @@
         var data = await regenTry(w, s.snapshot);
         if (s.bpm && data.bpm) data.bpm = s.bpm;
         var auto = (w.__maker.titleOf ? w.__maker.titleOf(data) : null) || s.autoTitle || '';
-        var c = buildCandidate(w, s.type, data, s.snapshot, (s.title ? s.title.replace(/（已編輯）$/, '') : '') || auto);
-        c.section = s.section || c.section;
+        var c = buildCandidate(w, s.type, data, s.snapshot, auto);
+        if (s.title) c.title = s.title.replace(/（已編輯）$/, '');   // 作者改過的標題照存的（自動標題用新的命名）
         c.pageBreak = !!s.pageBreak; c.breaks = s.breaks || null; c.perLine = s.perLine || null;
         c.score = s.score != null ? s.score : null;
         if (s.hint) c.hint = true;   // v.116：首音提示跟著模板（填空內容不跟：題目重新出）
         return c;
       };
     });
-    runTemplate(t.name, jobs, JSON.parse(JSON.stringify(t.sectionNames || {})), JSON.parse(JSON.stringify(t.sectionScores || {})));
+    runTemplate(t.name, jobs, JSON.parse(JSON.stringify(t.sectionNames || {})), JSON.parse(JSON.stringify(t.sectionScores || {})), t.secOrder || null);
   }
 
   function openSaveTpl() {
@@ -1458,7 +1592,8 @@
                    breaks: it.breaks || null, perLine: it.perLine || null, bpm: it.data.bpm || null, score: it.score != null ? it.score : null, hint: !!it.hint });
     }); });
     var tpl = { name: name, savedAt: Date.now(), items: items,
-                sectionNames: JSON.parse(JSON.stringify(paper.sectionNames)), sectionScores: JSON.parse(JSON.stringify(paper.sectionScores)) };
+                sectionNames: JSON.parse(JSON.stringify(paper.sectionNames)), sectionScores: JSON.parse(JSON.stringify(paper.sectionScores)),
+                secOrder: paper.secOrder ? secOrder() : null };
     var list = loadTpls(), idx = -1;
     list.forEach(function (x, i) { if (x.name === name) idx = i; });
     function doSave() {
@@ -1609,6 +1744,7 @@
     var fit = Math.max(0.2, ($('pvView').clientWidth - 16) / PAGE_PX);
     var eff = fit * pvZoom;
     $('pvPages').style.zoom = eff.toFixed(4);
+    $('pvPages').style.setProperty('--pgi', (1 / eff).toFixed(4)); $('pvPages').style.setProperty('--pgz', eff.toFixed(4));   // v.116.20 每頁工具列不跟著縮放
     $('pvPages').style.setProperty('--bhw', Math.max(16, Math.min(60, 34 / eff)).toFixed(1) + 'px');   // 小節線的點擊框在螢幕上約 34px 寬
   }
   /* v112.9 電腦版預覽縮放：符合寬度、整頁、固定比例；－／＋ 跳到上一個／下一個固定比例；Ctrl＋滾輪同 －／＋ */
@@ -1629,6 +1765,7 @@
     var z = Math.max(0.1, deskZoomVal()), old = pzCur;
     pzCur = z;
     pg.style.zoom = z.toFixed(4);
+    pg.style.setProperty('--pgi', (1 / z).toFixed(4)); pg.style.setProperty('--pgz', z.toFixed(4));
     pg.style.setProperty('--bhd', Math.max(12, Math.min(30, 12 / z)).toFixed(1) + 'px');   // 小節線點擊框在螢幕上至少約 12px 寬
     $('pzLab').textContent = Math.round(z * 100) + '%';
     $('pzSel').value = pzMode;
