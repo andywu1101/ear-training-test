@@ -1890,18 +1890,12 @@ function showPage(pageId) {
 
     renderKeypad: function() {
       const pad = document.getElementById('rhy-keypad'); pad.innerHTML = '';
-      /* v.116.16（作者 2026-12-28）：出考卷編輯時＝鍵盤 1：小按鈕只畫音符，依一拍裡有幾個音分區（附點二分、全音符排在 1 個音最前面） */
-      const mkSmall = document.body.classList.contains('maker-editing'); pad.classList.toggle('mk-small-pad', mkSmall);   // class 放在鍵盤本身，浮動視窗的鏡像也套得到
-      const order = this.meterType === 'simple' ? (mkSmall ? ['16', '12'].concat(SIMPLE_ORDER) : SIMPLE_ORDER) : COMPOUND_ORDER;
-      let lastCnt = null;
+      /* v.116.16（作者 2026-12-28）：全音符、附點二分（只有出考卷編輯時才被勾選）照排列規則放最前面 */
+      const order = this.meterType === 'simple' ? ['16', '12'].concat(SIMPLE_ORDER) : COMPOUND_ORDER;
 
       order.forEach(id => {
         if (!this.selectedPatterns.has(id)) return;
-        if (mkSmall) {
-          const c = id === '3tuplet' ? 3 : id.split('-').length;
-          if (c !== lastCnt) { const lab = document.createElement('div'); lab.className = 'mk-kgrp'; lab.textContent = c + ' 個音'; pad.appendChild(lab); lastCnt = c; }
-        }
-        const btn = document.createElement('div'); btn.className = 'rhythm-btn' + (mkSmall ? ' mk-small' : '');
+        const btn = document.createElement('div'); btn.className = 'rhythm-btn';
         if(!this.hasPlayed || this.activeSlotIdx === -1) btn.style.opacity = '0.3';
         const svgDiv = document.createElement('div'); btn.appendChild(svgDiv);
 
@@ -1915,7 +1909,7 @@ function showPage(pageId) {
           this.activeSlotIdx = nextSlot < seq.length ? nextSlot : -1;
           this.updateUI();
         };
-        pad.appendChild(btn); setTimeout(() => drawMiniRhythm(svgDiv, id, mkSmall), 10);
+        pad.appendChild(btn); setTimeout(() => drawMiniRhythm(svgDiv, id), 10);
       });
     },
 
@@ -2588,10 +2582,10 @@ function showPage(pageId) {
     if (row) return;
     const pad = document.getElementById('rhy-keypad'); if (!pad) return;
     row = document.createElement('div'); row.id = 'mkUnitRow'; row.className = 'mk-unit-row';
-    row.innerHTML = '<div class="mk-kgrp">單顆音符</div>' +
-      '<button type="button" class="mk-unit-btn mk-ubtn" data-u="2" title="八分音符"></button><button type="button" class="mk-unit-btn mk-ubtn" data-u="1" title="十六分音符"></button>' +
-      '<div class="mk-kgrp">休止符</div>' +
-      '<button type="button" class="mk-unit-btn mk-ubtn mk-simple" data-r="16" title="全休止符"></button><button type="button" class="mk-unit-btn mk-ubtn mk-simple" data-r="12" title="附點二分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn mk-simple" data-r="8" title="二分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn" data-r="4" title="四分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn mk-simple" data-r="3" title="附點八分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn" data-r="2" title="八分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn" data-r="1" title="十六分休止符"></button>';   // v.116.16：改成符號按鈕（滑鼠移上去有名稱），休止符由長到短
+    row.innerHTML = '<div class="mk-uline"><span class="mk-unit-lab">單顆音符：</span>' +
+      '<button type="button" class="mk-unit-btn mk-ubtn" data-u="2" title="八分音符"></button><button type="button" class="mk-unit-btn mk-ubtn" data-u="1" title="十六分音符"></button></div>' +
+      '<div class="mk-uline"><span class="mk-unit-lab">休止符：</span>' +
+      '<button type="button" class="mk-unit-btn mk-ubtn mk-simple" data-r="16" title="全休止符"></button><button type="button" class="mk-unit-btn mk-ubtn mk-simple" data-r="12" title="附點二分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn mk-simple" data-r="8" title="二分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn" data-r="4" title="四分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn mk-simple" data-r="3" title="附點八分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn" data-r="2" title="八分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn" data-r="1" title="十六分休止符"></button></div>';   // v.116.16：改成符號按鈕（滑鼠移上去有名稱），休止符由長到短
     const simple = rhyModule.meterType === 'simple';
     row.querySelectorAll('.mk-unit-btn').forEach(b => {
       if (b.classList.contains('mk-simple') && !simple) b.style.display = 'none';   // 複拍子只有十六分、八分、四分休止
@@ -2635,7 +2629,7 @@ function showPage(pageId) {
     const st2 = document.createElement('style'); st2.textContent = '.mk-editbar{display:none;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;margin:0 0 8px;background:#fff7ec;border:1px solid #e8c79a;border-radius:10px}body.maker-editing .mk-editbar{display:flex}.mk-edit-title{font-weight:700;color:#8a4b00}.mk-edit-msg{flex:1;min-width:120px;color:#a6493b;font-size:13px}.mk-blank-row{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin:12px 0 0}.mk-blank-row select{padding:6px 8px;border-radius:8px;border:1px solid var(--panel-border,#ccc)}.mk-blank-btn{padding:10px 18px;border-radius:999px;border:1px solid var(--accent,#2f4a6d);background:#fff;color:var(--accent,#2f4a6d);font-weight:700;cursor:pointer}body.maker-editing .top-bar-practice,body.maker-editing #tuningABtn,body.maker-editing #rhy-submitBtn,body.maker-editing #rhy-playBtn{display:none!important}'; document.head.appendChild(st2);
     mkBlankInit();
     mkBarsInit('rhy-barsSelect');
-    const st3 = document.createElement('style'); st3.textContent = '.mk-bars{display:inline-flex;align-items:center;gap:4px}.mk-bars input{width:58px;padding:6px;border-radius:8px;border:1px solid var(--panel-border,#ccc);font-size:15px;text-align:center}.mk-bars-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--panel-border,#ccc);background:#fff;cursor:pointer}.mk-bars-unit{font-size:13px;color:var(--ink-soft,#666)}.mk-unit-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.mk-unit-lab{font-size:13px;color:var(--ink-soft,#666)}.mk-unit-btn{padding:7px 14px;border-radius:999px;border:1px solid var(--panel-border,#ccc);background:#fff;font-weight:700;cursor:pointer;font-size:14px}#keysWin .rhythm-keypad.mk-small-pad,.rhythm-keypad.mk-small-pad{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;padding-bottom:16px}.mk-kgrp{grid-column:1/-1;flex-basis:100%;font-size:12px;color:var(--ink-soft,#666);margin:6px 2px -2px;text-align:left}.rhythm-btn.mk-small{height:44px;padding:2px;border-radius:9px}.mk-unit-row{justify-content:flex-start;gap:6px}.mk-unit-btn.mk-ubtn{width:64px;height:44px;padding:2px;border-radius:9px;border:2px solid var(--panel-border,#ccc)}.mk-ico{width:100%;height:100%;pointer-events:none}body.maker-editing #staffContainerOuter{display:block;max-height:min(360px,45vh);overflow-y:auto;overflow-x:auto;scrollbar-gutter:stable}body.maker-floatkeys .practice-bottom-scroll{position:fixed!important;left:-10000px!important;top:0;width:640px;height:auto!important;max-height:none!important;overflow:visible!important}body.maker-floatkeys [id$=-tieBtn],body.maker-floatkeys [id$=-backspaceBtn]{position:absolute!important;left:-10000px!important}body.maker-floatkeys .practice-top-fixed{flex:1 1 auto!important;display:flex!important;flex-direction:column;min-height:0;border-bottom:0}body.maker-floatkeys #staffContainerOuter{flex:1 1 auto;min-height:0;max-height:none!important}'; document.head.appendChild(st3);
+    const st3 = document.createElement('style'); st3.textContent = '.mk-bars{display:inline-flex;align-items:center;gap:4px}.mk-bars input{width:58px;padding:6px;border-radius:8px;border:1px solid var(--panel-border,#ccc);font-size:15px;text-align:center}.mk-bars-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--panel-border,#ccc);background:#fff;cursor:pointer}.mk-bars-unit{font-size:13px;color:var(--ink-soft,#666)}.mk-unit-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.mk-unit-lab{font-size:13px;color:var(--ink-soft,#666)}.mk-unit-btn{padding:7px 14px;border-radius:999px;border:1px solid var(--panel-border,#ccc);background:#fff;font-weight:700;cursor:pointer;font-size:14px}.mk-unit-row{flex-direction:column;align-items:flex-start;gap:6px}.mk-uline{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.mk-uline .mk-unit-lab{min-width:72px}.mk-unit-btn.mk-ubtn{width:54px;height:40px;padding:2px;border-radius:9px;border:2px solid var(--panel-border,#ccc)}.mk-ico{width:100%;height:100%;pointer-events:none}body.maker-editing #staffContainerOuter{display:block;max-height:min(360px,45vh);overflow-y:auto;overflow-x:auto;scrollbar-gutter:stable}body.maker-floatkeys .practice-bottom-scroll{position:fixed!important;left:-10000px!important;top:0;width:640px;height:auto!important;max-height:none!important;overflow:visible!important}body.maker-floatkeys [id$=-tieBtn],body.maker-floatkeys [id$=-backspaceBtn]{position:absolute!important;left:-10000px!important}body.maker-floatkeys .practice-top-fixed{flex:1 1 auto!important;display:flex!important;flex-direction:column;min-height:0;border-bottom:0}body.maker-floatkeys #staffContainerOuter{flex:1 1 auto;min-height:0;max-height:none!important}'; document.head.appendChild(st3);
   }
 
   window.rhyModule = rhyModule;
