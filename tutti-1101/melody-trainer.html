@@ -710,13 +710,9 @@ function showPage(pageId) {
 
 (function(){
   /* v.116.16（作者 2026-12-28）：依「一拍裡有幾個音」分區，同區由長到短（先比總長，再比第一個音、第二個音…），互為反向的兩個排在一起；三連音放 3 個音那區最後 */
-  const SIMPLE_ORDER = ['8', '4', '6-2', '2-6', '3-1', '1-3', '2-2', '2-1-1', '1-1-2', '1-2-1', '3tuplet', '1-1-1-1'];   // '8'、'6-2'、'2-6' 是兩拍節奏型
-  const COMPOUND_ORDER = [   // v.116.16 同上（含連結線的照實際起音數）
-    '6', '4~1-1', '1-1~4', '4-2', '2-4', '3-3', '4-1-1', '1-1-4',
-    '3-2-1', '1-2-3', '3-1-2', '2-1-3', '2-3-1', '1-3-2', '2-2-2', '1-1~3-1',
-    '3-1-1-1', '1-1-1-3', '2-2-1-1', '1-1-2-2', '2-1-2-1', '1-2-1-2', '2-1-1-2', '1-3-1-1',
-    '1-1-3-1', '1-2-2-1', '2-1-1-1-1', '1-1-1-1-2', '1-2-1-1-1', '1-1-1-2-1', '1-1-2-1-1', '1-1-1-1-1-1'
-  ];
+  const SIMPLE_ORDER = ['8', '4', '2-2', '6-2', '2-6', '3-1', '1-3', '2-1-1', '1-1-2', '1-2-1', '3tuplet', '1-1-1-1'];   // '8'、'6-2'、'2-6' 是兩拍節奏型
+  const COMPOUND_ORDER = [   // v.116.22（作者 2026-12-29）：四分＋八分、八分＋四分排在 2 個音最前面；三個八分排在 3 個音最前面
+    '6', '4-2', '2-4', '4~1-1', '1-1~4', '3-3', '2-2-2', '4-1-1', '1-1-4', '3-2-1', '1-2-3', '3-1-2', '2-1-3', '2-3-1', '1-3-2', '1-1~3-1', '3-1-1-1', '1-1-1-3', '2-2-1-1', '1-1-2-2', '2-1-2-1', '1-2-1-2', '2-1-1-2', '1-3-1-1', '1-1-3-1', '1-2-2-1', '2-1-1-1-1', '1-1-1-1-2', '1-2-1-1-1', '1-1-1-2-1', '1-1-2-1-1', '1-1-1-1-1-1'];
 
   function parsePatternId(id) {
     if (id === '3tuplet') {
@@ -2029,8 +2025,8 @@ function showPage(pageId) {
       this.patSaved = this.patSaved || {};
       /* v.116.12（作者 2026-12-28）：改成每個拍號各自記住；還沒設定過的拍號先用舊的單拍子／複拍子那一組 */
       if (this._gridKey) this.patSaved[this._gridKey] = Array.from(this.selectedPatterns);
-      this._gridKey = this.meter;
-      const keep = (this.patSaved[this.meter] || this.patSaved[fam] || order).filter(id => order.indexOf(id) >= 0);
+      this._gridKey = fam;   // v.116.22（作者 2026-12-29）：改回單拍子一組、複拍子一組（同類拍號共用勾選）
+      const keep = (this.patSaved[fam] || order).filter(id => order.indexOf(id) >= 0);
       this.selectedPatterns.clear();
       (keep.length ? keep : order).forEach(id => this.selectedPatterns.add(id));
       order.forEach(id => {
@@ -2053,7 +2049,15 @@ function showPage(pageId) {
     },
     setPatternMemory: function(o) {
       if (!o) return;
-      this.patSaved = {}; Object.keys(o).forEach(k => { if (Array.isArray(o[k])) this.patSaved[k] = o[k]; });
+      this.patSaved = {}; Object.keys(o).forEach(k => { if (Array.isArray(o[k]) && (k === 'simple' || k === 'compound')) this.patSaved[k] = o[k]; });
+      /* v.116.22：v116.12～116.21 存的是每個拍號各自一組 → 目前拍號那組優先，否則用同一類的任一個拍號 */
+      const famOf = m => (/\/8$/.test(m) && parseInt(m, 10) % 3 === 0) ? 'compound' : 'simple';
+      const cur = this.meter, per = Object.keys(o).filter(k => /^\d+\/\d+$/.test(k) && Array.isArray(o[k]));
+      ['simple', 'compound'].forEach(f => {
+        const mine = per.filter(k => famOf(k) === f);
+        if (!mine.length) return;
+        this.patSaved[f] = o[mine.indexOf(cur) >= 0 ? cur : mine[0]];
+      });
       this._gridKey = null;
       this.initSettings();
     },
@@ -3308,12 +3312,7 @@ function showPage(pageId) {
     if (mkPartOK()) return '第 ' + barOf(mkPart.slot) + ' 小節的節奏還沒填完';
     for(let i = 0; i < m.userSeq.length; i++) if(m.userSeq[i] === 'placeholder') return '第 ' + barOf(i) + ' 小節的節奏還沒填完';
     m.rebuildUserPitchArray();
-    let n = 0;
-    for(let i = 0; i < m.userSeq.length; i++){
-      const c = m._noteCountOf(m.userSeq[i]);
-      for(let k = 0; k < c; k++){ const p = m.userPitch[n + k]; if(!p || !p.entered) return '第 ' + barOf(i) + ' 小節的音高還沒填完'; }
-      n += c;
-    }
+    /* v.116.23（作者 2026-12-29）：不檢查音高——沒動過的音就是它顯示的音（高音譜號 A4、低音譜號 C3），節奏填滿就可以完成 */
     return null;
   }
   /* ===== v.116 出考卷編輯：鍵盤操作與播放（作者 2026-12-27；只在編輯譜例時有效，App 作答不變）=====
@@ -3419,8 +3418,8 @@ function showPage(pageId) {
       else if(m.activeSlotIdx > 0) P = m.activeSlotIdx * bu;
     }
     if (!fromSel && m.pickup8) P = pkInfo(m).L;   // 弱起：從弱起的第一個音開始
-    const REST = { step: 'C', oct: -20, acc: 'n' };   // 還沒填的音高：算出負的 midi，下面當休止
-    const pit = m.userPitch.map(p => (p && p.entered) ? p : REST);
+    const DEF = m.clef === 'treble' ? { step: 'A', oct: 4, acc: 'n' } : { step: 'C', oct: 3, acc: 'n' };
+    const pit = m.userPitch.map(p => p || DEF);   // v.116.23：沒動過的音照它顯示的音高播（和完成後一樣）
     const ev = buildMelodyEvents(m.userSeq, pit, m.userTie, bu, m.beatsPerBar);
     const ctx = ensureAudio(), t0 = ctx.currentTime + 0.1, voice = voiceOf(m.clef);
     let pos = 0, end = t0;
