@@ -1243,9 +1243,13 @@ function showPage(pageId) {
       const ctx = renderer.getContext(); ctx.scale(1.25, 1.25);
       const SW = small ? Math.max(70, 26 * ((block.syms ? block.syms.length : block.lengths.length) || 1) + 40) : 200;   // 小按鈕：依音數決定排版寬度
       const stave = new VF.Stave(5, 5, SW);
-      if (small) { const restOnly = block.hasRest && !block.lengths.length; stave.setConfigForLines([0, 1, 2, 3, 4].map(k => ({ visible: restOnly && k >= 1 && k <= 3 })));   // 休止符留中間三條線（分得出全休止、二分休止）
+      const restOnly = small && block.hasRest && !block.lengths.length;
+      const rl = restOnly && block.syms.length === 1 ? block.syms[0].len : 0, hk = rl === 16 ? 1 : (rl === 12 || rl === 8) ? 2 : -1;
+      if (small) {   // v.116.17：休止符只有全休止（掛在線下）、附點二分／二分休止（坐在線上）留一條短線，其他不畫線
+                    stave.setConfigForLines([0, 1, 2, 3, 4].map(() => ({ visible: false })));
                     stave.setBegBarType(VF.Barline.type.NONE); stave.setEndBarType(VF.Barline.type.NONE); }
       stave.setContext(ctx).draw();
+      const n0 = svg.childNodes.length;
       const custom = !!MINI_CUSTOM[blockId] || block.lengths.length === 1;
       const { notes, ties, beams, tuplet } = getVexNotes(block, null, null, 0, 'treble', -1, {}, custom);
 
@@ -1262,7 +1266,12 @@ function showPage(pageId) {
       applyTieDirections(ties);
       ties.forEach(t => t.setContext(ctx).draw());
       if(tuplet) tuplet.setContext(ctx).draw();
-      if (small) { try { const bb = svg.getBBox(); if (bb.width > 0) { const w = Math.max(bb.width + 16, 46); svg.setAttribute('viewBox', (bb.x + bb.width / 2 - w / 2) + ' 20 ' + w + ' 65'); } } catch(_) {} }   // 只裁左右，上下範圍固定（每個符號同樣大小）
+      if (restOnly) { try { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;   // v.116.17：休止符只看符號本身，放大到和單顆音符差不多大、置中；線跟著裁成短線
+          [...svg.childNodes].slice(n0).forEach(el => { if (!el.getBBox) return; const b = el.getBBox(); if (!b.width && !b.height) return; x0 = Math.min(x0, b.x); x1 = Math.max(x1, b.x + b.width); y0 = Math.min(y0, b.y); y1 = Math.max(y1, b.y + b.height); });
+          if (x1 > x0 && hk >= 0) { const ly = stave.getYForLine(hk), ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');   // 短線：比符號左右各多一點
+            ln.setAttribute('x1', x0 - 5); ln.setAttribute('x2', x1 + 5); ln.setAttribute('y1', ly); ln.setAttribute('y2', ly); ln.setAttribute('stroke', '#999'); ln.setAttribute('stroke-width', '1'); svg.appendChild(ln); }
+          if (x1 > x0) { const H = 44, W = 62, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; svg.setAttribute('viewBox', (cx - W / 2) + ' ' + (cy - H / 2) + ' ' + W + ' ' + H); } } catch(_) {} }
+      else if (small) { try { const bb = svg.getBBox(); if (bb.width > 0) { const w = Math.max(bb.width + 16, 46); svg.setAttribute('viewBox', (bb.x + bb.width / 2 - w / 2) + ' 20 ' + w + ' 65'); } } catch(_) {} }   // 只裁左右，上下範圍固定（每個符號同樣大小）
     } catch(e) {}
   }
 
