@@ -149,6 +149,39 @@
     return cur;
   }
   function secOrderCustom() { var d = SECTIONS.map(function (s) { return s.id; }).join(','); return !!paper.secOrder && secOrder().join(',') !== d; }
+  function dragSec(e, sec, id) {
+    var r0 = sec.getBoundingClientRect(), dy = e.clientY - r0.top;
+    var ghost = sec.cloneNode(true); ghost.classList.add('sec-ghost');
+    ghost.style.cssText = 'position:fixed; left:' + r0.left + 'px; width:' + r0.width + 'px; top:' + r0.top + 'px; max-height:' + Math.min(r0.height, 160) + 'px; overflow:hidden; z-index:90; pointer-events:none;';
+    document.body.appendChild(ghost); sec.classList.add('sec-src');
+    var mark = document.createElement('div'); mark.className = 'sec-drop'; var at = null;
+    function slots() { return [].slice.call(document.querySelectorAll('#list .sec')); }
+    function move(ev) {
+      ghost.style.top = (ev.clientY - dy) + 'px';
+      var ss = slots(), best = 0, bd = 1e9;
+      for (var k = 0; k <= ss.length; k++) {   // 第 k 個大題的上緣（k＝長度：最後一個的下緣）
+        var y = k < ss.length ? ss[k].getBoundingClientRect().top : ss[ss.length - 1].getBoundingClientRect().bottom;
+        var dd = Math.abs(y - ev.clientY); if (dd < bd) { bd = dd; best = k; }
+      }
+      at = best;
+      if (best < ss.length) ss[best].parentNode.insertBefore(mark, ss[best]); else ss[ss.length - 1].parentNode.insertBefore(mark, ss[ss.length - 1].nextSibling);
+      var sc = sec.closest('.right') || document.scrollingElement;
+      var rr = sc === document.scrollingElement ? { top: 0, bottom: innerHeight } : sc.getBoundingClientRect();
+      if (ev.clientY < rr.top + 40) sc.scrollTop -= 12; else if (ev.clientY > Math.min(rr.bottom, innerHeight) - 40) sc.scrollTop += 12;
+    }
+    function up() {
+      document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+      ghost.remove(); mark.remove(); sec.classList.remove('sec-src');
+      if (at == null) return;
+      var used = ordered().map(function (g) { return g.sec; }), from = used.indexOf(id);
+      var nu = used.slice(); nu.splice(from, 1); nu.splice(at > from ? at - 1 : at, 0, id);
+      if (nu.join() === used.join()) return;
+      var full = secOrder(), k = 0;   // 有題目的大題照新順序填回原本的位置
+      full = full.map(function (x) { return used.indexOf(x) >= 0 ? nu[k++] : x; });
+      paper.secOrder = full; save(); renderList(); renderPreview();
+    }
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+  }
   function moveSec(id, dir) {   // 跟上一個／下一個「有題目的」大題交換位置
     var ord = secOrder(), used = ordered().map(function (g) { return g.sec; });
     var i = used.indexOf(id), j = i + dir; if (i < 0 || j < 0 || j >= used.length) return;
@@ -721,7 +754,12 @@
       if (gi) box.appendChild(pageGap(g.items[0].it, starts));
       var sec = document.createElement('div'); sec.className = 'sec';
       var hn = document.createElement('div'); hn.className = 'sec-name';
-      hn.innerHTML = '<span>' + CN[gi] + '、</span>';
+      sec.dataset.sec = g.sec;
+      /* v.116.21：按住 ≡ 拖動整個大題（小題跟著走） */
+      var sg = document.createElement('span'); sg.className = 'grip sec-grip'; sg.textContent = '≡'; sg.title = '拖曳整個大題調整順序';
+      sg.addEventListener('pointerdown', function (e) { if (e.button) return; e.preventDefault(); dragSec(e, sec, g.sec); });
+      hn.appendChild(sg);
+      hn.insertAdjacentHTML('beforeend', '<span>' + CN[gi] + '、</span>');
       var inp = document.createElement('input'); inp.value = secName(g.sec);
       inp.onchange = function () { paper.sectionNames[g.sec] = inp.value.trim() || SECTIONS.filter(function (s) { return s.id === g.sec; })[0].name; save(); renderList(); };
       hn.appendChild(inp);
@@ -768,7 +806,7 @@
           pl.innerHTML = '<option value="auto">自動</option>' + [1, 2, 3, 4].map(function (v) { return '<option value="' + v + '">' + v + '</option>'; }).join('') +
                          '<option value="custom" disabled>自訂</option>';
           pl.value = it.breaks ? 'custom' : (it.perLine ? String(it.perLine) : 'auto');
-          pl.onchange = function () { it.breaks = null; it.perLine = pl.value === 'auto' ? null : parseInt(pl.value, 10); save(); renderPreview(); };
+          pl.onchange = function () { it.breaks = null; it.perLine = pl.value === 'auto' ? null : parseInt(pl.value, 10); save(); renderList(); renderPreview(); };
           extra.push(grp('每行小節數', pl, null, 'r2'));
         }
         /* v112.13：四部和聲每行小節數：自動（10 小節以內一行、12 小節 6＋6）／4、5、6、8、10；點過小節線就是「自訂」 */
@@ -777,7 +815,7 @@
           gpl.innerHTML = '<option value="auto">自動</option>' + [4, 5, 6, 8, 10].map(function (v) { return '<option value="' + v + '">' + v + '</option>'; }).join('') +
                           '<option value="custom" disabled>自訂</option>';
           gpl.value = it.breaks ? 'custom' : (it.perLine ? String(it.perLine) : 'auto');
-          gpl.onchange = function () { it.breaks = null; it.perLine = gpl.value === 'auto' ? null : parseInt(gpl.value, 10); save(); renderPreview(); };
+          gpl.onchange = function () { it.breaks = null; it.perLine = gpl.value === 'auto' ? null : parseInt(gpl.value, 10); save(); renderList(); renderPreview(); };
           extra.push(grp('每行小節數', gpl, null, 'r2'));
         }
         /* v112.12：聖詠和聲每行小節數：自動（3）／2～4；點過小節線就是「自訂」 */
@@ -786,7 +824,7 @@
           cpl.innerHTML = '<option value="auto">自動</option>' + [2, 3, 4].map(function (v) { return '<option value="' + v + '">' + v + '</option>'; }).join('') +
                           '<option value="custom" disabled>自訂</option>';
           cpl.value = it.breaks ? 'custom' : (it.perLine ? String(it.perLine) : 'auto');
-          cpl.onchange = function () { it.breaks = null; it.perLine = cpl.value === 'auto' ? null : parseInt(cpl.value, 10); it.chSvg = null; save(); renderPreview(); };
+          cpl.onchange = function () { it.breaks = null; it.perLine = cpl.value === 'auto' ? null : parseInt(cpl.value, 10); it.chSvg = null; save(); renderList(); renderPreview(); };
           extra.push(grp('每行小節數', cpl, null, 'r2'));
         }
         /* mp3 速度（節奏、單旋律、四部和聲）：只影響音檔與預覽播放，譜例不變 */
@@ -980,6 +1018,7 @@
   /* ---------- v109.3 換頁線（題目列表）----------
      每個換頁的位置（自動、手動）在兩題之間畫一條虛線「第 N 頁」；拖動線＝把換頁移到別的兩題之間（變成手動，存在 it.pageBreak），
      手動的線可以「↺ 復原」回自動；兩題之間的空隙可以「＋ 在這裡換頁」。分頁以作答卷的排版計算。 */
+  var shortFor = {};
   function pageStarts() {
     var out = {};
     if (!paper.items.length) return out;
@@ -1038,7 +1077,19 @@
       document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
       ghost.remove(); ln.classList.remove('pg-src');
       var to = target ? byId(target.dataset.id) : null;
-      if (to && to !== it) { it.pageBreak = false; to.pageBreak = true; if (it.pageGap != null) { to.pageGap = it.pageGap; delete it.pageGap; } save(); renderList(); renderPreview(); }   // v.116.20：這頁的間距微調跟著線走
+      if (to && to !== it) {
+        var was = it.pageBreak, wasG = it.pageGap, toWas = to.pageBreak;
+        it.pageBreak = false; to.pageBreak = true; if (it.pageGap != null) { to.pageGap = it.pageGap; delete it.pageGap; }
+        /* v.116.21（作者 2026-12-28）：拖到放不下的位置（間距縮到 0 還擠不進）＝取消，線回原位 */
+        var keepA = autoBreakIds, keepM = midBreaks; buildPages('blank', false); autoBreakIds = keepA; midBreaks = keepM;
+        if (shortFor[to.id]) {
+          var mm = shortFor[to.id];
+          to.pageBreak = toWas; it.pageBreak = was; if (wasG != null) { it.pageGap = wasG; delete to.pageGap; }
+          renderList(); flash('放不下：間距縮到最小還差 ' + mm + ' mm');
+          return;
+        }
+        save(); renderList(); renderPreview();
+      }   // v.116.20：這頁的間距微調跟著線走
       else renderList();
     }
     document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
@@ -1122,7 +1173,7 @@
         if (!forced && !forcedSec && !b.cont) it = b.item || (blocks[i + 1] && blocks[i + 1].item);
         if (b.cont) midBreaks[b.item.id] = (midBreaks[b.item.id] || 0) + 1;   // 一題中間換頁（列表的頁碼要算進去）
         pages.push([]); cur = pages[pages.length - 1]; used = 0;
-        meta.push({ forced: forced || forcedSec, cont: !!b.cont, autoId: it ? it.id : null });
+        meta.push({ forced: forced || forcedSec, cont: !!b.cont, autoId: it ? it.id : null, id: (b.item || (blocks[i + 1] && blocks[i + 1].item) || {}).id });
       }
       cur.push(b); used += (cur.length === 1 ? b.h - b.mt : b.h);
     });
@@ -1131,6 +1182,7 @@
        2) 每頁剩下的空間平均加到題與題之間（每個最多 +15 mm；最後一頁靠上）；放不下（擠進來的）就平均縮小。
        3) 每頁可以手動 −／＋（1 mm），記在該頁第一題（it.pageGap；第 1 頁記在 paper.page1Gap），拖換頁線時跟著線走。 */
     var MAXADD = 15 * MM;
+    shortFor = {};
     function pageH(pg, zero) { return pg.reduce(function (a, b, k) { return a + (k === 0 ? b.h - b.mt : (zero && b.adj ? b.h - b.mt : b.h)); }, 0); }
     for (var pi = 1; pi < pages.length; pi++) {
       var nx = meta[pi + 1];
@@ -1138,7 +1190,7 @@
       var both = pages[pi - 1].concat(pages[pi]);
       var zh = pageH(both, true);
       if (zh <= innerH + 0.5) { pages.splice(pi - 1, 2, both); meta.splice(pi, 1); pi--; }
-      else meta[pi - 1].short = Math.ceil((zh - innerH) / MM);
+      else { meta[pi - 1].short = Math.ceil((zh - innerH) / MM); if (nx.id) shortFor[nx.id] = meta[pi - 1].short; }   // shortFor：這條手動線前面那頁擠不下（拖線時用）
     }
     autoBreakIds = {};
     meta.forEach(function (m) { if (m.autoId) autoBreakIds[m.autoId] = true; });
@@ -1272,7 +1324,7 @@
       var pts = [0].concat(cb, [nF]);
       for (var pi = 0; pi + 1 < pts.length; pi++) if (pts[pi + 1] - pts[pi] > 4) { flash('聖詠和聲每行最多 4 小節'); return; }
       it.breaks = cb; it.chSvg = null;
-      save(); renderPreview();
+      save(); renderList(); renderPreview();
       return;
     }
     var n = barsOf(it) || (it.measures ? it.measures.length : 0);
@@ -2042,17 +2094,23 @@
     [['hdTitle', 'title'], ['hdAuthor', 'author'], ['hdDate', 'date']].forEach(function (p) {
       var el = $(p[0]); el.value = paper.header[p[1]] || '';
       el.oninput = function () { paper.header[p[1]] = el.value; save(); };
-      el.onchange = function () { renderPreview(); };
+      el.onchange = function () { renderList(); renderPreview(); };   // v.116.21：標題換行會影響分頁
     });
     /* v109：間距按鈕在預覽頁（電腦版頁首、手機預覽列各一組，同步） */
     document.querySelectorAll('.density-seg button').forEach(function (b) {
       b.classList.toggle('on', b.dataset.d === paper.density);
-      b.onclick = function () { paper.density = b.dataset.d; save(); document.querySelectorAll('.density-seg button').forEach(function (x) { x.classList.toggle('on', x.dataset.d === paper.density); }); renderPreview(); };
+      b.onclick = function () { paper.density = b.dataset.d; save(); document.querySelectorAll('.density-seg button').forEach(function (x) { x.classList.toggle('on', x.dataset.d === paper.density); }); renderList(); renderPreview(); };   // v.116.21：列表換頁線一起重算
     });
     $('noPreviewTop').checked = !!paper.noPreview;
   }
 
   bindHeader(); buildTabs(); renderList();
+  /* v.116.21：網路字型載入完成後高度會變，列表換頁線與預覽重新排一次 */
+  if (document.fonts) {
+    var relay = function () { if (!paper.items.length) return; renderList(); if (view !== 'edit') renderPreview(); };
+    if (document.fonts.ready) document.fonts.ready.then(relay);
+    if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', relay);
+  }
   applyMode(); mq.addEventListener ? mq.addEventListener('change', applyMode) : mq.addListener(applyMode);
   window.__makerApp = { get paper() { return paper; }, loadTpls: loadTpls, buildPages: buildPages, ordered: ordered, waitFrame: waitFrame, renderList: renderList, setView: setView, save: save };
 })();
