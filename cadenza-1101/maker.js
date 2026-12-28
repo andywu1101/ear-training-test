@@ -431,7 +431,15 @@
     var a = $('cardAudio'); a.pause(); a.removeAttribute('src'); a.style.display = 'none';
     $('cardPlay').style.display = ''; $('cardMsg').textContent = ''; $('cardMsg').className = 'msg';
   }
-  function closeCard() { $('cardAudio').pause(); $('cardMask').classList.remove('on'); card = null; }
+  function closeCard() { $('cardAudio').pause(); $('cardMask').classList.remove('on'); card = null; backFromEdit(); }
+  /* v.116.24（作者 2026-12-29）：編輯譜例結束（加入／取代、關掉卡片、取消）後回到按「編輯譜例」前的畫面與左邊題型分頁 */
+  var editReturn = null;
+  function backFromEdit() {
+    var r = editReturn; editReturn = null; if (!r) return;
+    if (r.tab && r.tab !== curTab) showTab(r.tab);
+    if (r.m) { if (isM()) setMTab(r.mtab === 'set' ? lastTab : r.mtab); }
+    else if (r.view !== view) setView(r.view);
+  }
   $('cardCancel').onclick = closeCard;
   $('noPreviewCard').onchange = function (e) { paper.noPreview = e.target.checked; $('noPreviewTop').checked = paper.noPreview; save(); };
   $('noPreviewTop').onchange = function (e) { paper.noPreview = e.target.checked; save(); };
@@ -488,6 +496,7 @@
     try { w = await waitFrame(c.type); } catch (e) { alert(e.message); return; }
     if (!w.__maker.edit) { alert('這個題型還不能編輯'); return; }
     if (card) closeCard();
+    editReturn = { m: isM(), mtab: mtab, view: view, tab: curTab };   // v.116.24
     if (isM()) setMTab('make'); else if (view !== 'edit') setView('edit');
     showTab(c.type);
     flash('在左邊修改，改好按「✔ 完成編輯」');
@@ -502,7 +511,7 @@
       if (c.autoTitle != null && c.title !== c.autoTitle) n.title = c.title;   // 作者改過的標題保留
       if (c.id && !replaceId) n.id = c.id;
       openCard(n, replaceId, '編輯：');
-    }, function () { editWin = null; if (!replaceId || c.id !== replaceId) openCard(c, replaceId); });
+    }, function () { editWin = null; if (!replaceId || c.id !== replaceId) openCard(c, replaceId); else backFromEdit(); });
   }
 
   /* ===== 音聽出考卷的更新日誌（v.116 起獨立；v.116.12 改成比照 App：由舊到新、打開時捲到最下面，作者 2026-12-28）=====

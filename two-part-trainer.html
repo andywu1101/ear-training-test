@@ -1327,16 +1327,17 @@ function showPage(pageId) {
       if(interactive && tpModule && tpModule.questionSeq){ _refSeqs.push(tpModule.questionSeq.top, tpModule.questionSeq.bottom); }
       const minMeasureWidth = Math.max(240, maxNotesPerBar(_refSeqs, cfg.beatsPerBar) * NOTE_W);
       /* v.116 出考卷編輯譜例：小節多時分行（同單旋律；每行一組大譜表，開頭畫大括號、譜號、調號，拍號只在第一行） */
-      let perLine = cfg.barsCount, rows = 1, ROWH = 225, wrapW = 0;
+      let perLine = cfg.barsCount, rows = 1, ROWH = 225, wrapW = 0, mkMW = 0;
       if (interactive && outerContainer && document.body.classList.contains('maker-editing')) {
         if (innerWrapper) innerWrapper.style.minWidth = '';
-        const availW = Math.max(200, mkInnerW(outerContainer));
+        const availW = Math.max(200, mkInnerW(outerContainer) - 48);   // v.116.25（作者 2026-12-29）：左右各留 24 px
         const pl = Math.max(1, Math.floor((availW - 90 - keyW) / minMeasureWidth));
         if (pl < cfg.barsCount) { rows = Math.ceil(cfg.barsCount / pl); perLine = Math.ceil(cfg.barsCount / rows); wrapW = availW; }
+        else { const sw0 = pkBarWeights(cfg, cfg.barsCount).reduce((a, b) => a + b, 0); mkMW = Math.max(minMeasureWidth, Math.min(500, (availW - 90 - keyW) / sw0)); }   // 一行放得下：撐滿編輯區，每小節最寬 500 px
       }
       const wrapped = rows > 1;
       const bw = pkBarWeights(cfg, cfg.barsCount), sumW = bw.reduce((a, b) => a + b, 0);   // v.116 弱起小節、最後一小節照長度變窄
-      const requiredWidth = wrapped ? wrapW : (minMeasureWidth * sumW) + 90 + keyW;  // +10：終止線較寬，右側多留空間
+      const requiredWidth = wrapped ? wrapW : ((mkMW || minMeasureWidth) * sumW) + 90 + keyW;  // +10：終止線較寬，右側多留空間
       const totalWidth = requiredWidth;
       const usableWidth = totalWidth - 30;
 
@@ -1477,20 +1478,33 @@ function showPage(pageId) {
 
         let resT = processVoice(barsTop[b], 'treble', gBeatTop, gNoteTop, uPitchT, cSeqT, cPitchT, true);
         gBeatTop = resT.nGBeat; gNoteTop = resT.nGNote;
-        if(resT.bNotes.length > 0) {
-            VF.Formatter.FormatAndDraw(ctx, staveT, resT.bNotes);
-            resT.bBeams.forEach(bm => bm.setContext(ctx).draw());
-            applyTieDirections(resT.bTies);
-            resT.bTies.forEach(t => t.setContext(ctx).draw()); resT.bTuplets.forEach(tp => tp.setContext(ctx).draw());
-        }
-
         let resB = processVoice(barsBot[b], 'bass', gBeatBot, gNoteBot, uPitchB, cSeqB, cPitchB, false);
         gBeatBot = resB.nGBeat; gNoteBot = resB.nGNote;
-        if(resB.bNotes.length > 0) {
-            VF.Formatter.FormatAndDraw(ctx, staveB, resB.bNotes);
-            resB.bBeams.forEach(bm => bm.setContext(ctx).draw());
-            applyTieDirections(resB.bTies);
-            resB.bTies.forEach(t => t.setContext(ctx).draw()); resB.bTuplets.forEach(tp => tp.setContext(ctx).draw());
+        /* v.116.25（作者 2026-12-29）：大譜表上下兩個聲部一起排版，同一拍上下對齊（原本各自 FormatAndDraw，節奏不同時會錯開）。
+           兩行的音符起點取較右的那個；排版寬度同 FormatAndDraw（formatToStave：結尾留 10 px，音符不貼小節線）。 */
+        {
+          const sx = Math.max(staveT.getNoteStartX(), staveB.getNoteStartX());
+          staveT.setNoteStartX(sx); staveB.setNoteStartX(sx);
+          const fmt = new VF.Formatter(), vs = [];
+          /* VexFlow 3 的 addDot() 只畫點、不改時值：一起排版前把附點音符（含複拍子灰色佔位休止符）的時值補成 1.5 倍（兩個點 1.75 倍），上下才對得齊 */
+          const fixDots = notes => notes.forEach(n => {
+            if (n.__dotFixed || !n.getModifiers) return;
+            const d = n.getModifiers().filter(md => md.getCategory && md.getCategory() === 'dots' && (md.getIndex ? md.getIndex() === 0 : true)).length;
+            if (d) { const it = n.getIntrinsicTicks(); n.setIntrinsicTicks(it * (2 - Math.pow(0.5, d))); }
+            n.__dotFixed = true;
+          });
+          const mkV = (notes, st) => { if (!notes.length) return null; fixDots(notes); const v = new VF.Voice(VF.TIME4_4).setMode(VF.Voice.Mode.SOFT).addTickables(notes); v.setStave(st); fmt.joinVoices([v]); vs.push(v); return v; };
+          const vT = mkV(resT.bNotes, staveT), vB = mkV(resB.bNotes, staveB);
+          if (vs.length) {
+            fmt.format(vs, Math.min(staveT.getNoteEndX(), staveB.getNoteEndX()) - sx - 10, { context: ctx });
+            [[vT, staveT, resT], [vB, staveB, resB]].forEach(([v, st, r]) => {
+              if (!v) return;
+              v.draw(ctx, st);
+              r.bBeams.forEach(bm => bm.setContext(ctx).draw());
+              applyTieDirections(r.bTies);
+              r.bTies.forEach(t => t.setContext(ctx).draw()); r.bTuplets.forEach(tp => tp.setContext(ctx).draw());
+            });
+          }
         }
         xPos += sWidth;
       }

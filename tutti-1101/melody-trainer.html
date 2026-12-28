@@ -1312,17 +1312,18 @@ function showPage(pageId) {
       if(interactive && melModule && melModule.questionSeq) _refSeqs.push(melModule.questionSeq);
       const minMeasureWidth = Math.max(240, maxNotesPerBar(_refSeqs, cfg.beatsPerBar) * NOTE_W);
       /* v.116 出考卷編輯譜例：小節多時分行（依譜例框寬度決定每行幾小節，各行平均；每行開頭畫譜號、調號，拍號只在第一行） */
-      let perLine = cfg.barsCount, rows = 1, ROWH = 140;
+      let perLine = cfg.barsCount, rows = 1, ROWH = 140, mkMW = 0;
       if (interactive && outerContainer && document.body.classList.contains('maker-editing')) {
         if (innerWrapper) innerWrapper.style.minWidth = '';
-        const availW = Math.max(200, mkInnerW(outerContainer));
+        const availW = Math.max(200, mkInnerW(outerContainer) - 48);   // v.116.25（作者 2026-12-29）：左右各留 24 px
         const pl = Math.max(1, Math.floor((availW - 70 - keyW) / minMeasureWidth));
         if (pl < cfg.barsCount) { rows = Math.ceil(cfg.barsCount / pl); perLine = Math.ceil(cfg.barsCount / rows); }
         if (rows > 1) container.__wrapW = availW;
+        else { const sw0 = pkBarWeights(cfg, cfg.barsCount).reduce((a, b) => a + b, 0); mkMW = Math.max(minMeasureWidth, Math.min(500, (availW - 70 - keyW) / sw0)); }   // 一行放得下：撐滿編輯區，每小節最寬 500 px
       }
       const wrapped = rows > 1;
       const bw = pkBarWeights(cfg, cfg.barsCount), sumW = bw.reduce((a, b) => a + b, 0);   // v.116 弱起小節、最後一小節照長度變窄
-      const requiredWidth = wrapped ? container.__wrapW : (minMeasureWidth * sumW) + 70 + keyW;  // +10：終止線較寬，右側多留空間
+      const requiredWidth = wrapped ? container.__wrapW : ((mkMW || minMeasureWidth) * sumW) + 70 + keyW;  // +10：終止線較寬，右側多留空間
       const totalWidth = requiredWidth; const usableWidth = totalWidth - 10;
       const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG); renderer.resize(totalWidth, wrapped ? rows * ROWH : 130);
       const ctx = renderer.getContext();
