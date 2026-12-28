@@ -538,14 +538,13 @@
       '新增喇叭喚醒功能，可選擇開啟，避免使用藍牙喇叭閒置時進入待機狀態，而導致題目播放不完整'
     ] },
     { v: 'v11', items: [
-      '新增「編輯譜例」與「空白題目」（節奏、單旋律、兩聲部），可修改題目或自己打譜出題，並可隨時復原成剛出題的樣子',
-      '編輯譜例可單顆輸入八分、十六分音符與各種休止符，單拍子還可輸入附點二分音符、全音符',
-      '編輯譜例支援電腦鍵盤操作（方向鍵移動與調整半音、直接輸入音名、Ctrl／⌘＋方向鍵換八度）、滑鼠點鍵盤會發出音高、編輯中播放，以及可自由拖動與調整大小的浮動鍵盤',
-      '新增「填空」與「首音提示」：可逐拍選擇題目給的與要學生填寫的部分，作答卷第一個音以虛線符頭標示，並可用「考題預覽」查看作答卷的樣子',
-      '小節數最多可設定 64 小節，長題目依樂句出題，8 小節以上加入樂句反覆與近系轉調，一題超過一頁時自動跨頁排版',
-      '單旋律、兩聲部新增弱起拍，最後一小節自動配合縮短',
+      '新增「編輯譜例」與「空白題目」，可修改題目或自己打譜',
+      '編輯譜例可輸入休止符、附點二分音符、全音符，並支援電腦鍵盤操作與浮動鍵盤',
+      '新增「填空」與「首音提示」',
+      '長題目最多 64 小節，並加入樂句反覆與轉調',
+      '新增弱起拍',
       '考卷最佳化排版功能',
-      '新增獨立的更新日誌（點畫面右上角的「出題工具」版號即可查看；手機版在「設定與匯出」頁最下方）'
+      '新增更新日誌與使用教學'
     ] }
   ];
   function showMakerLog() {
@@ -561,6 +560,49 @@
   $('logClose').onclick = function () { $('logMask').classList.remove('on'); };
   $('logMask').addEventListener('click', function (e) { if (e.target === $('logMask')) $('logMask').classList.remove('on'); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-log]'), function (b) { b.onclick = showMakerLog; });
+  /* ===== v.116.27 使用教學（作者 2026-12-29）：? 按鈕（電腦版匯出旁、手機版 ⚙️ 旁），4 頁、每頁兩類，翻頁（按鈕、小圓點、左右滑動、← →） ===== */
+  var HELP = [
+    [['快速開始', ['左邊選題型、調好設定，按「➕ 出題」，看完預覽卡片按「加入考卷」', '勾選「出題後直接加入」可跳過預覽卡片']],
+     ['題目列表', ['拖 ≡ 調整小題順序（同一大題內）', '大題標題的 ≡ 或 ▲▼ 移動整個大題', '大題、小題名稱可直接修改，並可填配分', '🔄 重抽、🗑 刪除']]],
+    [['編輯譜例與空白題目', ['節奏、單旋律、兩聲部可按「✎ 編輯譜例」修改，或用「📝 空白題目」自己打譜', '先在「1. 編輯節奏」填節奏，再到「2. 編輯音高」改音高', '電腦鍵盤：← → 選音、↑ ↓ 半音、C～B 輸入音名、Ctrl／⌘＋↑ ↓ 換八度', '浮動鍵盤可拖曳、調整大小', '節奏填滿就能完成；「↺ 復原」回到剛出題的樣子']],
+     ['填空與首音提示', ['「▦ 填空設定」逐拍選擇給學生看、要學生填的部分', '「首音提示」把第一個音以虛線符頭印在作答卷上', '「考題預覽」先看作答卷的樣子']]],
+    [['分頁與排版', ['「標準／濃縮／更緊」調整整份的大小與間距', '拖動換頁線改換頁位置；「＋ 在這裡換頁」新增換頁；「↺ 復原」回到自動', '預覽時每頁上方的「− ＋ ↺」微調這頁的間距', '放不下時會提示還差幾 mm']],
+     ['預覽與匯出', ['「預覽作答卷／預覽解答」切換，可縮放', '「📤 匯出」：PDF、列印、mp3、譜例影片；檔名用考卷標題']]],
+    [['模板與我的考卷', ['「📋 套用模板」：考大學檔、考高中檔，或自訂模板', '「📁 我的考卷」：存檔、另存新考卷、複製、改名、匯入／匯出檔案']],
+     ['其他', ['每題可選擇音色', '「喇叭喚醒」（小耳朵）避免藍牙喇叭待機，吃掉題目開頭', '點「出題工具 v11」查看更新日誌']]]
+  ];
+  var helpAt = 0;
+  function helpShow(i) {
+    var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+    helpAt = Math.max(0, Math.min(HELP.length - 1, i));
+    $('helpPg').textContent = (helpAt + 1) + '／' + HELP.length;
+    $('helpBody').innerHTML = HELP[helpAt].map(function (c) { return '<h4>' + esc(c[0]) + '</h4><ul>' + c[1].map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>'; }).join('');
+    $('helpBody').scrollTop = 0;
+    $('helpPrev').classList.toggle('hid', helpAt === 0);
+    $('helpNext').textContent = helpAt === HELP.length - 1 ? '完成' : '下一頁 ›';
+    $('helpDots').innerHTML = HELP.map(function (x, k) { return '<i class="' + (k === helpAt ? 'on' : '') + '" data-k="' + k + '" title="第 ' + (k + 1) + ' 頁"></i>'; }).join('');
+  }
+  function helpClose() { $('helpMask').classList.remove('on'); }
+  $('btnHelp').onclick = function () { helpShow(0); $('helpMask').classList.add('on'); };
+  $('helpPrev').onclick = function () { helpShow(helpAt - 1); };
+  $('helpNext').onclick = function () { if (helpAt === HELP.length - 1) helpClose(); else helpShow(helpAt + 1); };
+  $('helpDots').onclick = function (e) { var k = e.target.getAttribute && e.target.getAttribute('data-k'); if (k != null) helpShow(+k); };
+  $('helpClose').onclick = helpClose;
+  $('helpMask').addEventListener('click', function (e) { if (e.target === $('helpMask')) helpClose(); });
+  document.addEventListener('keydown', function (e) {
+    if (!$('helpMask').classList.contains('on')) return;
+    if (e.key === 'ArrowLeft') { helpShow(helpAt - 1); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { helpShow(helpAt + 1); e.preventDefault(); }
+    else if (e.key === 'Escape') helpClose();
+  });
+  (function () {   // 手機左右滑動
+    var x0 = null, y0 = null, box = $('helpBody');
+    box.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    box.addEventListener('touchend', function (e) {
+      if (x0 == null) return; var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) helpShow(helpAt + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+  })();
   window.__makerMaybeLog = function () {
     var seen = null; try { seen = localStorage.getItem('earTrainer.maker.logSeen'); } catch (e) {}
     if (seen !== MAKER_LOG_VER) setTimeout(showMakerLog, 400);

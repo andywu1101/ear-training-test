@@ -91,6 +91,23 @@
   .mlog-item ul{ margin:0; padding-left:18px; }
   .mlog-item li{ font-size:13.5px; line-height:1.75; color:var(--ink); }
   .mlog-box > p.mlog-cur{ font-family:'JetBrains Mono', monospace; font-size:13px; font-weight:700; color:var(--accent); text-align:center; margin:16px 0 4px; }
+  /* v.116.27 使用教學（翻頁，4 頁） */
+  .help-btn{ width:34px; min-width:34px; height:34px; padding:0; border-radius:50%; font-weight:700; font-size:17px; line-height:1; }
+  body.m .help-btn{ width:30px; min-width:30px; height:30px; font-size:15px; } body.m #btnTpl{ white-space:nowrap; }   /* 手機頁首放得下，套用模板不換行 */
+  .help-box{ max-width:480px; }
+  .help-pg{ font-family:'JetBrains Mono', monospace; font-size:12px; font-weight:700; color:var(--accent); margin-bottom:6px; }
+  .help-body{ text-align:left; height:min(52vh, 380px); overflow-y:auto; padding:2px 4px; -webkit-overflow-scrolling:touch; }
+  .help-body h4{ font-size:15.5px; margin:10px 0 6px; color:var(--ink); }
+  .help-body h4:first-child{ margin-top:2px; }
+  .help-body ul{ margin:0 0 12px; padding-left:18px; }
+  .help-body li{ font-size:13.5px; line-height:1.75; color:var(--ink); }
+  .help-nav{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin:14px 0 10px; }
+  .help-nav button{ font-family:var(--font); font-size:14px; border:1px solid var(--panel-border); background:#fff; border-radius:999px; padding:7px 14px; cursor:pointer; min-width:92px; }
+  .help-nav button.hid{ visibility:hidden; }
+  .help-nav .help-next{ background:var(--accent,#33415c); color:#fff; border-color:transparent; }
+  .help-dots{ display:flex; gap:7px; }
+  .help-dots i{ width:9px; height:9px; border-radius:50%; background:var(--hairline,#ddd); cursor:pointer; display:block; }
+  .help-dots i.on{ background:var(--accent,#33415c); }
   .mlog-close{ font-family:var(--font); font-size:15.5px; color:var(--ink-soft); background:transparent; border:none; cursor:pointer; text-decoration:underline; }
   .card-box{ background:#fff; border:1px solid var(--panel-border); border-radius:16px; box-shadow:0 2px 10px rgba(0,0,0,.05); }
   .cb-h{ font-size:14px; font-weight:600; color:var(--ink-soft); margin-bottom:10px; display:flex; align-items:center; gap:8px; }
@@ -357,6 +374,7 @@
   body.m .brand img{ width:26px; height:26px; border-radius:6px; }
   body.m .hdr .spacer{ display:none; }
   body.m .hdr .tb-btn{ padding:7px 10px; }
+  @media (max-width:389px){ body.m .hdr{ gap:5px; padding-left:8px; padding-right:8px; } body.m .hdr .tb-btn{ padding:6px 7px; } body.m .brand{ font-size:15px; gap:6px; } body.m .hdr .tb-btn.help-btn{ padding:0; } }   /* v.116.27：窄手機加了 ? 也放得下 */
   body.m .tpl-menu{ left:auto; right:0; min-width:min(300px, 86vw); }
   /* 設定與匯出：整頁（不疊在別的畫面上） */
   body.m #mSet{ position:fixed; inset:0; z-index:40; background:var(--paper); flex-direction:column; }
@@ -500,6 +518,7 @@
       <button id="btnMp3">⬇️ 下載 mp3（壓縮檔）</button>
       <button id="btnVideo">🎬 下載譜例影片（壓縮檔）</button>
     </div></span>
+  <button class="tb-btn help-btn" id="btnHelp" aria-label="使用教學" title="使用教學">?</button>
   <button class="tb-btn m-only" id="btnMore" aria-label="設定與匯出" title="設定與匯出">⚙️</button>
   <button type="button" class="ver ver-btn d-only" data-log="1" title="查看音聽出考卷的更新日誌">出題工具 v11</button>
 </div>
@@ -602,6 +621,16 @@
 </div>
 
 <!-- v.116.12：更新日誌，樣式比照 App（由舊到新，打開時捲到最下面） -->
+<div class="mlog-modal" id="helpMask">
+  <div class="mlog-box help-box">
+    <div class="mlog-ico">💡</div>
+    <h3>使用教學</h3>
+    <div class="help-pg" id="helpPg"></div>
+    <div class="help-body" id="helpBody"></div>
+    <div class="help-nav"><button type="button" class="help-prev" id="helpPrev">‹ 上一頁</button><span class="help-dots" id="helpDots"></span><button type="button" class="help-next" id="helpNext">下一頁 ›</button></div>
+    <button class="mlog-close" id="helpClose">關閉</button>
+  </div>
+</div>
 <div class="mlog-modal" id="logMask">
   <div class="mlog-box">
     <div class="mlog-ico">📝</div>
