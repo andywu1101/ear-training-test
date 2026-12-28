@@ -707,12 +707,13 @@ function showPage(pageId) {
 }
 
 (function(){
-  const SIMPLE_ORDER = ['8', '4', '2-2', '1-1-1-1', '2-1-1', '1-1-2', '1-2-1', '3-1', '1-3', '3tuplet', '6-2', '2-6'];   // v.106.1：'8'、'6-2'、'2-6' 是兩拍節奏型
-  const COMPOUND_ORDER = [
-    '6', '4-2', '2-4', '4-1-1', '1-1-4', '2-2-2', '2-2-1-1', '2-1-1-2',
-    '1-1-2-2', '2-1-1-1-1', '1-1-2-1-1', '1-1-1-1-2', '1-1-1-1-1-1', '3-1-1-1', '1-1-1-3', '1-3-1-1',
-    '1-1-3-1', '3-1-2', '3-2-1', '2-3-1', '2-1-3', '1-3-2', '1-2-3', '4~1-1',
-    '1-1~4', '3-3', '2-1-2-1', '1-2-1-2', '1-2-2-1', '1-1~3-1', '1-2-1-1-1', '1-1-1-2-1'
+  /* v.116.16（作者 2026-12-28）：依「一拍裡有幾個音」分區，同區由長到短（先比總長，再比第一個音、第二個音…），互為反向的兩個排在一起；三連音放 3 個音那區最後 */
+  const SIMPLE_ORDER = ['8', '4', '6-2', '2-6', '3-1', '1-3', '2-2', '2-1-1', '1-1-2', '1-2-1', '3tuplet', '1-1-1-1'];   // '8'、'6-2'、'2-6' 是兩拍節奏型
+  const COMPOUND_ORDER = [   // v.116.16 同上（含連結線的照實際起音數）
+    '6', '4~1-1', '1-1~4', '4-2', '2-4', '3-3', '4-1-1', '1-1-4',
+    '3-2-1', '1-2-3', '3-1-2', '2-1-3', '2-3-1', '1-3-2', '2-2-2', '1-1~3-1',
+    '3-1-1-1', '1-1-1-3', '2-2-1-1', '1-1-2-2', '2-1-2-1', '1-2-1-2', '2-1-1-2', '1-3-1-1',
+    '1-1-3-1', '1-2-2-1', '2-1-1-1-1', '1-1-1-1-2', '1-2-1-1-1', '1-1-1-2-1', '1-1-2-1-1', '1-1-1-1-1-1'
   ];
 
   function parsePatternId(id) {
@@ -1232,20 +1233,25 @@ function showPage(pageId) {
     }
   }
 
-  function drawMiniRhythm(container, blockId) {
+  /* small（v.116.16 出考卷鍵盤 1）：不畫譜線與小節線，只畫音符；blockObj＝直接給節奏型物件（單顆音符、休止符的圖示） */
+  function drawMiniRhythm(container, blockId, small, blockObj) {
     try {
-      container.innerHTML = ''; const block = ALL_BLOCKS[blockId];
+      container.innerHTML = ''; const block = blockObj || ALL_BLOCKS[blockId];
       const renderer = new VF.Renderer(container, VF.Renderer.Backends.SVG); renderer.resize(260, 110);
       const svg = container.querySelector('svg');
       svg.setAttribute('viewBox', '0 20 260 65'); svg.style.width = '100%'; svg.style.height = '100%';
       const ctx = renderer.getContext(); ctx.scale(1.25, 1.25);
-      const stave = new VF.Stave(5, 5, 200).setContext(ctx).draw();
+      const SW = small ? Math.max(70, 26 * ((block.syms ? block.syms.length : block.lengths.length) || 1) + 40) : 200;   // 小按鈕：依音數決定排版寬度
+      const stave = new VF.Stave(5, 5, SW);
+      if (small) { const restOnly = block.hasRest && !block.lengths.length; stave.setConfigForLines([0, 1, 2, 3, 4].map(k => ({ visible: restOnly && k >= 1 && k <= 3 })));   // 休止符留中間三條線（分得出全休止、二分休止）
+                    stave.setBegBarType(VF.Barline.type.NONE); stave.setEndBarType(VF.Barline.type.NONE); }
+      stave.setContext(ctx).draw();
       const custom = !!MINI_CUSTOM[blockId] || block.lengths.length === 1;
       const { notes, ties, beams, tuplet } = getVexNotes(block, null, null, 0, 'treble', -1, {}, custom);
 
       if (custom) {
         const voice = new VF.Voice({ num_beats: 4, beat_value: 4 }).setStrict(false).addTickables(notes);
-        new VF.Formatter().joinVoices([voice]).format([voice], 200);
+        new VF.Formatter().joinVoices([voice]).format([voice], SW);
         layoutMiniNotes(notes, block.lengths, stave);
         voice.draw(ctx, stave);
       } else {
@@ -1256,6 +1262,7 @@ function showPage(pageId) {
       applyTieDirections(ties);
       ties.forEach(t => t.setContext(ctx).draw());
       if(tuplet) tuplet.setContext(ctx).draw();
+      if (small) { try { const bb = svg.getBBox(); if (bb.width > 0) { const w = Math.max(bb.width + 16, 46); svg.setAttribute('viewBox', (bb.x + bb.width / 2 - w / 2) + ' 20 ' + w + ' 65'); } } catch(_) {} }   // 只裁左右，上下範圍固定（每個符號同樣大小）
     } catch(e) {}
   }
 
@@ -2916,10 +2923,17 @@ function showPage(pageId) {
     renderKeypad: function() {
       this.pendingOp = null; this.showPendingOp();   // v.116：換題時清掉暫存的升降
       const pad = document.getElementById('tp-keypad'); pad.innerHTML = '';
-      const order = this.meterType === 'simple' ? SIMPLE_ORDER.concat(MK_LONG_IDS) : COMPOUND_ORDER;   // 附點二分、全音符只在出考卷編輯時被勾選
+      /* v.116.16（作者 2026-12-28）：出考卷編輯時＝鍵盤 1：小按鈕只畫音符，依一拍裡有幾個音分區（附點二分、全音符排在 1 個音最前面） */
+      const mkSmall = document.body.classList.contains('maker-editing'); pad.classList.toggle('mk-small-pad', mkSmall);   // class 放在鍵盤本身，浮動視窗的鏡像也套得到
+      const order = this.meterType === 'simple' ? (mkSmall ? ['16', '12'].concat(SIMPLE_ORDER) : SIMPLE_ORDER) : COMPOUND_ORDER;
+      let lastCnt = null;
       order.forEach(id => {
         if(!this.selectedPatterns.has(id)) return;
-        const btn = document.createElement('div'); btn.className = 'rhythm-btn';
+        if (mkSmall) {
+          const c = id === '3tuplet' ? 3 : id.split('-').length;
+          if (c !== lastCnt) { const lab = document.createElement('div'); lab.className = 'mk-kgrp'; lab.textContent = c + ' 個音'; pad.appendChild(lab); lastCnt = c; }
+        }
+        const btn = document.createElement('div'); btn.className = 'rhythm-btn' + (mkSmall ? ' mk-small' : '');
         const svgDiv = document.createElement('div'); btn.appendChild(svgDiv);
         btn.dataset.pid = id;
         btn.onclick = () => {
@@ -2933,7 +2947,7 @@ function showPage(pageId) {
           this.activeSlotIdx[p] = nextSlot < seq.length ? nextSlot : seq.length - 1;
           this.updateUI();
         };
-        pad.appendChild(btn); setTimeout(() => drawMiniRhythm(svgDiv, id), 10);
+        pad.appendChild(btn); setTimeout(() => drawMiniRhythm(svgDiv, id, mkSmall), 10);
       });
     },
 
@@ -3486,6 +3500,12 @@ function showPage(pageId) {
     const ctx = ensureAudio();
     voiceOf(MK_CLEF[p]).play(midi, ctx.currentTime + 0.02, { duration: 0.6, gain: gainFor(midi, 1) });
   }
+  /* v.116.16（作者 2026-12-28）：出考卷編輯時，用滑鼠點音名、升降、八度鍵也發出聲音（同電腦鍵盤；App 作答不出聲） */
+  document.addEventListener('click', function(e){
+    if (!mkEdit) return;
+    const b = e.target && e.target.closest && e.target.closest('.note-btn, .acc-btn, .oct-btn'); if (!b) return;
+    setTimeout(function(){ const m = tpModule, p = m.activePart, idx = mkTargetIdx(p), q = idx !== null && m.userPitch[p][idx]; if (q && q.entered) mkPreview(getPitchFromObj(q), p); }, 0);
+  });
   function mkTargetIdx(p){
     const m = tpModule; let idx = m.lastEditedNoteIdx[p];
     if(!(idx !== null && idx !== -1 && m.userPitch[p][idx])) idx = (m.activeNoteIdx[p] !== -1 && m.userPitch[p][m.activeNoteIdx[p]]) ? m.activeNoteIdx[p] : null;
@@ -3688,15 +3708,15 @@ function showPage(pageId) {
     if (row) return;
     const pad = document.getElementById('tp-keypad'); if (!pad) return;
     row = document.createElement('div'); row.id = 'mkUnitRow'; row.className = 'mk-unit-row';
-    row.innerHTML = '<span class="mk-unit-lab">單顆輸入：</span><button type="button" class="mk-unit-btn" data-u="2">♪ 八分音符</button><button type="button" class="mk-unit-btn" data-u="1">十六分音符</button>' +
-      '<span class="mk-unit-lab mk-rest-lab">休止符：</span>' +
-      '<button type="button" class="mk-unit-btn mk-rest" data-r="1">十六分</button><button type="button" class="mk-unit-btn mk-rest" data-r="2">八分</button>' +
-      '<button type="button" class="mk-unit-btn mk-rest mk-simple" data-r="3">附點八分</button><button type="button" class="mk-unit-btn mk-rest" data-r="4">四分</button>' +
-      '<button type="button" class="mk-unit-btn mk-rest mk-simple" data-r="8">二分</button><button type="button" class="mk-unit-btn mk-rest mk-simple" data-r="12">附點二分</button>' +
-      '<button type="button" class="mk-unit-btn mk-rest mk-simple" data-r="16">全休止</button>';
+    row.innerHTML = '<div class="mk-kgrp">單顆音符</div>' +
+      '<button type="button" class="mk-unit-btn mk-ubtn" data-u="2" title="八分音符"></button><button type="button" class="mk-unit-btn mk-ubtn" data-u="1" title="十六分音符"></button>' +
+      '<div class="mk-kgrp">休止符</div>' +
+      '<button type="button" class="mk-unit-btn mk-ubtn mk-simple" data-r="16" title="全休止符"></button><button type="button" class="mk-unit-btn mk-ubtn mk-simple" data-r="12" title="附點二分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn mk-simple" data-r="8" title="二分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn" data-r="4" title="四分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn mk-simple" data-r="3" title="附點八分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn" data-r="2" title="八分休止符"></button><button type="button" class="mk-unit-btn mk-ubtn" data-r="1" title="十六分休止符"></button>';   // v.116.16：改成符號按鈕（滑鼠移上去有名稱），休止符由長到短
     const simple = tpModule.meterType === 'simple';
     row.querySelectorAll('.mk-unit-btn').forEach(b => {
       if (b.classList.contains('mk-simple') && !simple) b.style.display = 'none';   // 複拍子只有十六分、八分、四分休止
+      const ico = document.createElement('div'); ico.className = 'mk-ico'; b.appendChild(ico);
+      setTimeout(() => drawMiniRhythm(ico, null, true, b.dataset.r ? ALL_BLOCKS['r' + b.dataset.r] : { id: 'u' + b.dataset.u, lengths: [+b.dataset.u], tieNext: [false], isTuplet: false }), 10);
       b.onclick = () => { if (b.dataset.r) { const r = +b.dataset.r; if (r >= 8) mkRestLong('r' + r); else mkUnit(r, true); } else mkUnit(parseInt(b.dataset.u, 10)); };
     });
     pad.parentNode.insertBefore(row, pad);
@@ -3771,7 +3791,7 @@ function showPage(pageId) {
     mkBlankInit();
     mkBarsInit('tp-barsSelect');
     mkPickupInit('tp-barsSelect', 'tp-pickupSelect', () => tpModule);
-    const st3 = document.createElement('style'); st3.textContent = '.mk-bars{display:inline-flex;align-items:center;gap:4px}.mk-bars input{width:58px;padding:6px;border-radius:8px;border:1px solid var(--panel-border,#ccc);font-size:15px;text-align:center}.mk-bars-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--panel-border,#ccc);background:#fff;cursor:pointer}.mk-bars-unit{font-size:13px;color:var(--ink-soft,#666)}.mk-unit-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.mk-unit-lab{font-size:13px;color:var(--ink-soft,#666)}.mk-unit-btn{padding:7px 14px;border-radius:999px;border:1px solid var(--panel-border,#ccc);background:#fff;font-weight:700;cursor:pointer;font-size:14px}body.maker-editing #staffContainerOuter{display:block;max-height:min(560px,45vh);overflow-y:auto;overflow-x:auto;scrollbar-gutter:stable}body.maker-floatkeys .practice-bottom-scroll{position:fixed!important;left:-10000px!important;top:0;width:640px;height:auto!important;max-height:none!important;overflow:visible!important}body.maker-floatkeys [id$=-tieBtn],body.maker-floatkeys [id$=-backspaceBtn]{position:absolute!important;left:-10000px!important}body.maker-floatkeys .practice-top-fixed{flex:1 1 auto!important;display:flex!important;flex-direction:column;min-height:0;border-bottom:0}body.maker-floatkeys #staffContainerOuter{flex:1 1 auto;min-height:0;max-height:none!important}'; document.head.appendChild(st3);
+    const st3 = document.createElement('style'); st3.textContent = '.mk-bars{display:inline-flex;align-items:center;gap:4px}.mk-bars input{width:58px;padding:6px;border-radius:8px;border:1px solid var(--panel-border,#ccc);font-size:15px;text-align:center}.mk-bars-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--panel-border,#ccc);background:#fff;cursor:pointer}.mk-bars-unit{font-size:13px;color:var(--ink-soft,#666)}.mk-unit-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.mk-unit-lab{font-size:13px;color:var(--ink-soft,#666)}.mk-unit-btn{padding:7px 14px;border-radius:999px;border:1px solid var(--panel-border,#ccc);background:#fff;font-weight:700;cursor:pointer;font-size:14px}#keysWin .rhythm-keypad.mk-small-pad,.rhythm-keypad.mk-small-pad{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;padding-bottom:16px}.mk-kgrp{grid-column:1/-1;flex-basis:100%;font-size:12px;color:var(--ink-soft,#666);margin:6px 2px -2px;text-align:left}.rhythm-btn.mk-small{height:44px;padding:2px;border-radius:9px}.mk-unit-row{justify-content:flex-start;gap:6px}.mk-unit-btn.mk-ubtn{width:64px;height:44px;padding:2px;border-radius:9px;border:2px solid var(--panel-border,#ccc)}.mk-ico{width:100%;height:100%;pointer-events:none}body.maker-editing #staffContainerOuter{display:block;max-height:min(560px,45vh);overflow-y:auto;overflow-x:auto;scrollbar-gutter:stable}body.maker-floatkeys .practice-bottom-scroll{position:fixed!important;left:-10000px!important;top:0;width:640px;height:auto!important;max-height:none!important;overflow:visible!important}body.maker-floatkeys [id$=-tieBtn],body.maker-floatkeys [id$=-backspaceBtn]{position:absolute!important;left:-10000px!important}body.maker-floatkeys .practice-top-fixed{flex:1 1 auto!important;display:flex!important;flex-direction:column;min-height:0;border-bottom:0}body.maker-floatkeys #staffContainerOuter{flex:1 1 auto;min-height:0;max-height:none!important}'; document.head.appendChild(st3);
   }
 
   window.tpModule = tpModule;
