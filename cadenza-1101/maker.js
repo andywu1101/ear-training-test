@@ -280,6 +280,7 @@
     try { cand = buildCandidate(w, o.type, o.data, o.snapshot, o.title); }
     catch (e) { alert('出題失敗：' + e.message); return; }
     if (o.edited) cand.edited = true;   // v.116：空白題目（自己打譜）
+    if (HINTABLE[cand.type] && hintDef()) cand.hint = true;   // v.116.29 首音提示預設
     if (paper.noPreview) { addItem(cand); flash('已加入：' + cand.title); return; }
     openCard(cand, null);
   };
@@ -346,6 +347,10 @@
      it.given＝[上譜表, 下譜表] 題目給的拍（全曲拍號，從 0 起算）；沒有或 null＝全部要填（一般聽寫）。
      it.hint＝首音提示（單旋律、兩聲部）。兩者只影響作答卷（engrave.js），解答照常；跟著題目存、重抽與編輯譜例保留。 */
   var HINTABLE = { melody: 1, twopart: 1 };
+  /* v.116.29（作者 2026-12-29）：首音提示的預設值＝最後一次選的（卡片勾選、列表開／關；單旋律、兩聲部共用），新出的題目照這個 */
+  var HINT_KEY = 'earTrainer.maker.hintDefault';
+  function hintDef() { try { return localStorage.getItem(HINT_KEY) === '1'; } catch (e) { return false; } }
+  function setHintDef(v) { try { localStorage.setItem(HINT_KEY, v ? '1' : '0'); } catch (e) {} }
   function beatTotal(c) {
     var d = c.data || {}, bpb = d.beatsPerBar;
     if (!bpb && d.meter) { var a = parseInt(d.meter.split('/')[0], 10); bpb = d.meterType === 'compound' ? a / 3 : a; }
@@ -409,7 +414,7 @@
   /* 復原：回到剛出題、還沒編輯的樣子（譜例、填空、首音提示都還原；作者 2026-12-28） */
   $('cardRevert').onclick = function () {
     var c = card.cand;
-    if (!c.edited && !c.given && !c.hint) { flash('已經是剛出題的樣子'); return; }
+    if (!c.edited && !c.given && !!c.hint === (HINTABLE[c.type] ? hintDef() : false)) { flash('已經是剛出題的樣子'); return; }   // v.116.29：首音提示跟預設一樣＝沒改過
     ask('復原會放棄編輯譜例、填空設定與首音提示，回到剛出題的樣子，確定嗎？', async function () {
       var n;
       try {
@@ -419,14 +424,14 @@
           n.id = c.id; n.orig = c.orig;
         } else { n = Object.assign({}, c); n.measures = null; }
       } catch (e) { $('cardMsg').textContent = '復原失敗：' + e.message; $('cardMsg').className = 'msg err'; return; }
-      n.edited = false; n.hint = false; n.given = null;
+      n.edited = false; n.hint = HINTABLE[n.type] ? hintDef() : false; n.given = null;   // v.116.29：復原＝回到預設值
       card.cand = n; card.fillMode = false; card.preview = false; card.prevFill = false;
-      $('cardTitle').textContent = '復原：' + n.title; $('cardHint').checked = false;
+      $('cardTitle').textContent = '復原：' + n.title; $('cardHint').checked = !!n.hint;
       drawCardScore(); resetCardAudio(); syncFillUi();
     });
   };
   Array.prototype.forEach.call(document.querySelectorAll('#cardFillBar [data-fill]'), function (b) { b.onclick = function () { quickFill(b.dataset.fill); }; });
-  $('cardHint').onchange = function (e) { card.cand.hint = e.target.checked; if (card.preview) drawCardScore(); };
+  $('cardHint').onchange = function (e) { card.cand.hint = e.target.checked; setHintDef(e.target.checked); if (card.preview) drawCardScore(); };
   function resetCardAudio() {
     var a = $('cardAudio'); a.pause(); a.removeAttribute('src'); a.style.display = 'none';
     $('cardPlay').style.display = ''; $('cardMsg').textContent = ''; $('cardMsg').className = 'msg';
@@ -567,7 +572,7 @@
     [['編輯譜例與空白題目', ['節奏、單旋律、兩聲部可按「✎ 編輯譜例」修改，或用「📝 空白題目」自己打譜', '先在「1. 編輯節奏」填節奏，再到「2. 編輯音高」改音高', '電腦鍵盤：← → 選音、↑ ↓ 半音、C～B 輸入音名、Ctrl／⌘＋↑ ↓ 換八度', '浮動鍵盤可拖曳、調整大小', '節奏填滿就能完成；「↺ 復原」回到剛出題的樣子']],
      ['填空與首音提示', ['「▦ 填空設定」逐拍選擇給學生看、要學生填的部分', '「首音提示」把第一個音以虛線符頭印在作答卷上', '「考題預覽」先看作答卷的樣子']]],
     [['分頁與排版', ['「標準／濃縮／更緊」調整整份的大小與間距', '拖動換頁線改換頁位置；「＋ 在這裡換頁」新增換頁；「↺ 復原」回到自動', '預覽時每頁上方的「− ＋ ↺」微調這頁的間距', '放不下時會提示還差幾 mm']],
-     ['預覽與匯出', ['「預覽作答卷／預覽解答」切換，可縮放', '「📤 匯出」：PDF、列印、mp3、譜例影片；檔名用考卷標題']]],
+     ['預覽與匯出', ['「預覽作答卷／預覽解答」切換，可縮放', '「📤 匯出」：PDF、列印、mp3、譜例影片、考卷檔；檔名用考卷標題']]],
     [['模板與我的考卷', ['「📋 套用模板」：考大學檔、考高中檔，或自訂模板', '「📁 我的考卷」：存檔、另存新考卷、複製、改名、匯入／匯出檔案']],
      ['其他', ['每題可選擇音色', '「喇叭喚醒」（小耳朵）避免藍牙喇叭待機，吃掉題目開頭', '點「出題工具 v11」查看更新日誌']]]
   ];
@@ -945,7 +950,7 @@
           [[true, '開'], [false, '關']].forEach(function (o2) {
             var hb = document.createElement('button'); hb.type = 'button'; hb.textContent = o2[1];
             if (!!it.hint === o2[0]) hb.classList.add('on');
-            hb.onclick = function () { if (!!it.hint === o2[0]) return; it.hint = o2[0]; save(); renderList(); };
+            hb.onclick = function () { if (!!it.hint === o2[0]) return; it.hint = o2[0]; setHintDef(o2[0]); save(); renderList(); };
             hs.appendChild(hb);
           });
           hs.dataset.row = 'r3'; extra.push(hs);
@@ -1768,6 +1773,13 @@
   $('mxPdfKey').onclick = function () { exportPdf('key'); };
   $('mxMp3').onclick = function () { $('btnMp3').click(); };
   $('mxVideo').onclick = function () { $('btnVideo').click(); };
+  /* v.116.29（作者 2026-12-29）：匯出選單直接下載目前這份考卷的考卷檔（格式同「我的考卷」的單張匯出，可用「我的考卷」匯入讀回） */
+  $('btnJson').onclick = $('mxJson').onclick = function () {
+    $('exMenu').classList.remove('on'); $('mExMenu').classList.remove('on');
+    if (!paper.items.length) { flash('考卷還沒有題目'); return; }
+    var r = curRec(), name = (r && r.name) || String(paper.header.title || '').trim() || ('考卷 ' + (paper.header.date || today()));
+    deliver(jsonBlob({ format: 'cadenza-paper', ver: 1, name: name, savedAt: Date.now(), paper: slimPaper(paper) }), '考卷_' + safeFile(name) + '.json', 'json', '考卷「' + name + '」');
+  };
 
   /* ---------- 手機版（v108，寬度小於 900px）---------- */
   var mq = window.matchMedia('(max-width: 899px)'), mtab = 'make', pvMode = 'blank', pvZoom = 1;
