@@ -310,7 +310,7 @@
       for (var bt = 0; bt < 6 && Date.now() < deadline; bt++) {
         var B = bassLine(key, H, gB, level, repeat);
         if (!B) continue;
-        var cp = counterpoint(key, H, gT, gB, B.P);
+        var cp = counterpoint(key, H, gT, gB, B.P, opt.diff);
         var r = tryGenerate(key, H, gT, 'treble', level, repeat, cp, B.aug2, deadline);
         if (!r) continue;
         if (level === 2 && r.chrom + B.chrom < 1) continue;
@@ -398,7 +398,7 @@
         if (pre && pre.aug2 && B.aug2) continue;   // 一句裡最多一個增二度（前兩小節已經有）
         var keyT = harmonyInfo(key, H).keyT;
         if (prev && !(joinOK(prev[1].p, B.P[0], key.mode, keyT, prev[1].leap, true) && afterJoin(prev[1].p, B.P, true))) continue;
-        var cp = counterpoint(key, H, gs[0], gs[1], B.P);
+        var cp = counterpoint(key, H, gs[0], gs[1], B.P, opt.diff);
         var r2 = tryGenerate(key, H, gs[0], 'treble', level, repeat, cp, B.aug2 + (pre ? pre.aug2 : 0), deadline, extT);
         if (!r2) continue;
         if (strict && level === 2 && r2.chrom + B.chrom < 1) continue;
@@ -928,7 +928,7 @@
      不交錯、距離最多兩個八度；拍頭只出協和音程（三、六、五、八度，終止 I64 可以四度，不出同度）；
      兩聲部不同時是非和絃音；導音、變化音、七音不重複；不出同時或前後的交錯關係（F 對 F♯）；
      兩聲部都動時不出平行五、八度，不出隱伏五、八度（上方跳進），不出減五度接完全五度。 */
-  function counterpoint(key, H, gT, gB, BP) {
+  function counterpoint(key, H, gT, gB, BP, diff) {
     var HI = harmonyInfo(key, H), ltpc = norm(HI.keyT + 11);
     var bAt = function (x) { for (var i = BP.length - 1; i >= 0; i--) if (BP[i].pos <= x + EPS) return BP[i]; return BP[0]; };
     var bPos = BP.map(function (b) { return b.pos; });
@@ -941,7 +941,14 @@
     var perf = function (t, b) { var df = t.m - b.m, lv = ((t.d - b.d) % 7 + 7) % 7, s = df % 12; return (lv === 0 && s === 0) ? 8 : (lv === 4 && s === 7) ? 5 : 0; };
     var vert = function (t, b, x) {
       var df = t.m - b.m; if (df <= 0 || df > 24) return false;
+      /* v.117 兩聲部難易度（作者 2026-12-30）：初級＝至少相距八度、每個時間點都協和（不用終止六四的四度）；中級＝至少相距五度 */
+      if (diff === 1 && df < 12) return false;
+      if (diff === 2 && df < 7) return false;
       var c = H.chords[HI.segAt(x)], pcs = HI.pcs(c);
+      if (diff === 1) {
+        var lv1 = ((t.d - b.d) % 7 + 7) % 7, s1 = df % 12;
+        if (!((lv1 === 2 && (s1 === 3 || s1 === 4)) || (lv1 === 5 && (s1 === 8 || s1 === 9)) || (lv1 === 0 && s1 === 0) || (lv1 === 4 && s1 === 7))) return false;
+      }
       if (HI.isHead(x)) {
         var lv = ((t.d - b.d) % 7 + 7) % 7, s = df % 12;
         var ok = (lv === 2 && (s === 3 || s === 4)) || (lv === 5 && (s === 8 || s === 9)) || (lv === 0 && s === 0) || (lv === 4 && s === 7) || (lv === 3 && s === 5 && c.cad64);

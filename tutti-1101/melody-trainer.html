@@ -34,6 +34,7 @@
     --paper: #efeee6; --panel: #fbfaf6; --panel-border: #ddd8c9; --hairline: #e2ddce;
     --ink: #262420; --ink-soft: #75705f; --accent: #33415c; --accent-soft: rgba(51,65,92,0.08);
     --accent-line: rgba(51,65,92,0.35); --correct: #4b7a5b; --wrong: #a6493b; --wrong-soft: rgba(166,73,59,0.09); --radius: 16px;
+    --rhythm-wrong: #d9822b; --pitch-wrong: #c62828;   /* v.117（作者 2026-12-30）：對答案 節奏錯＝整拍橘色、音高錯＝錯音符頭紅色 */
     --font-display: 'Fraunces', -apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; --font-body: 'Inter', -apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; --font-mono: 'JetBrains Mono', monospace;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -257,6 +258,7 @@
     #pageMelAnswer > :is(.review-label, .review-staff), #pageMelReview > #mel-reviewList{ max-width:none; }
     #pageMelAnswer .review-staff svg, #pageMelReview .review-staff svg{ display:block; margin-left:auto; margin-right:auto; }
   }
+  .err-legend{ display:flex; gap:16px; justify-content:center; font-size:12.5px; color:var(--ink-soft,#666); margin:6px 0 2px; } .err-legend i{ display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:-1px; } .err-legend .lg-r{ background:var(--rhythm-wrong); } .err-legend .lg-p{ background:var(--pitch-wrong); }
 </style>
 </head>
 <body>
@@ -349,7 +351,7 @@
         </div>
       </div>
       <div class="switch-group">
-        <div class="switch-group-label">難度 <span id="mel-levelNote" style="color:var(--ink-soft); font-weight:400;"></span></div>
+        <div class="switch-group-label">變化音 <span id="mel-levelNote" style="color:var(--ink-soft); font-weight:400;"></span></div>
         <div class="switch-btns" id="mel-levelSwitch">
           <button class="mode-btn active" data-level="1">Lv.1 無變化音</button>
           <button class="mode-btn" data-level="2">Lv.2 近系調變化音</button>
@@ -486,8 +488,9 @@
       <button class="play-btn" id="mel-ansPlayCorrect">🔁 聽正解</button>
       <button class="action-btn exp-btn" id="mel-ansExport" title="導出正解">⬇️</button>
     </div>
-    <div class="review-label">你的作答 (紅色為錯誤音符)：</div>
+    <div class="review-label">你的作答：</div>
     <div class="review-staff"><div id="mel-ansUser"></div></div>
+    <div class="err-legend"><span><i class="lg-r"></i>橘色＝節奏錯</span><span><i class="lg-p"></i>紅色＝音高錯</span></div>
     <div class="review-label" style="margin-top:8px;">正確解答：</div>
     <div class="review-staff"><div id="mel-ansCorrect"></div></div>
     <div class="unified-action-row" style="margin-top:18px;">
@@ -836,7 +839,7 @@ function showPage(pageId) {
   /* 多拍節奏型能不能從第 i 格開始（不跨小節線）：兩拍照原本規則；附點二分 3/4 整小節、4/4 第 1～2 拍、5/4 第 1～3 拍；全音符 4/4 第 1 拍、5/4 第 1～2 拍 */
   function multiOK(id, i, bpb) {
     const n = beatsOf(id), p = i % bpb;
-    if (n === 2) return twoBeatOK(i, bpb);
+    if (n === 2) return twoBeatOK(i, bpb, id);
     if (n === 3) return (bpb === 3 && p === 0) || (bpb === 4 && p <= 1) || (bpb === 5 && p <= 2);
     if (n === 4) return (bpb === 4 && p === 0) || (bpb === 5 && p <= 1);
     return true;
@@ -909,9 +912,10 @@ function showPage(pageId) {
     return out;
   }
   function noteDur(len) { return { 1: ['16', 0], 2: ['8', 0], 3: ['8', 1], 4: ['q', 0], 6: ['q', 1], 8: ['h', 0], 12: ['h', 1], 16: ['w', 0] }[len] || ['q', 0]; }
-  function twoBeatOK(i, beatsPerBar) {
+  function twoBeatOK(i, beatsPerBar, id) {
     const p = i % beatsPerBar;
     if (p + 1 >= beatsPerBar) return false;
+    if (beatsPerBar === 4 && p === 1 && id === '8') return true;   // v.117（作者 2026-12-30）：4/4「四分＋二分＋四分」——只有二分音符可以從第 2 拍開始（其他跨小節中間的用連結線）
     if (beatsPerBar === 4 && p % 2 === 1) return false;
     if (beatsPerBar === 5 && p > 2) return false;   // 5/4（v110）：只從第 1、2、3 拍開始
     return true;
@@ -1121,6 +1125,32 @@ function showPage(pageId) {
     }
   }
 
+  /* v.117（作者 2026-12-30）：對答案上色——'r' 或 true＝節奏錯（整拍橘色：符頭、符桿、符尾、符槓、休止符）；
+     'p'＝節奏對、音高錯（只把錯音的符頭、臨時記號、加線標紅色）。w 可以是整拍一個值，或每顆音一個值的陣列 */
+  function wStyle(n, w, j) {
+    const v = Array.isArray(w) ? w[j] : w; if (!v) return;
+    if (v !== 'p') { const c = 'var(--rhythm-wrong)'; n.setStyle({ fillStyle: c, strokeStyle: c }); n.__rw = true; return; }
+    const s = { fillStyle: 'var(--pitch-wrong)', strokeStyle: 'var(--pitch-wrong)' };
+    n.setKeyStyle(0, s); n.setLedgerLineStyle(s);
+    (n.getModifiers ? n.getModifiers() : n.modifiers || []).forEach(m => { if (m.getCategory && m.getCategory() === 'accidentals') m.setStyle(s); });
+  }
+  /* 符槓另有自己的顏色：整組音符都是節奏錯時符槓也變橘色 */
+  /* 三連音的「3」和括弧：整組音符都是節奏錯時一起變橘色（VexFlow 的 Tuplet 不吃 setStyle，畫的時候包一層） */
+  (function () {
+    const T = VF.Tuplet.prototype; if (T.__wOrig) return; T.__wOrig = T.draw;
+    T.draw = function () {
+      const ns = this.notes || [], on = ns.length && ns.every(n => n.__rw), ctx = this.context;
+      if (on && ctx) { ctx.save(); ctx.setFillStyle('var(--rhythm-wrong)'); ctx.setStrokeStyle('var(--rhythm-wrong)'); }
+      const r = T.__wOrig.apply(this, arguments);
+      if (on && ctx) ctx.restore();
+      return r;
+    };
+  })();
+  function wBeams(r) {
+    if (r && r.beams) r.beams.forEach(b => { if (b.notes && b.notes.length && b.notes.every(n => n.__rw)) b.setStyle({ fillStyle: 'var(--rhythm-wrong)', strokeStyle: 'var(--rhythm-wrong)' }); });
+    return r;
+  }
+  function wRest(w) { return Array.isArray(w) ? (w.length && w.every(x => x === 'r' || x === true) ? 'r' : false) : w; }
   function getVexNotes(block, isWrong, pitchArray, startIndex, clef, activeNoteIdx = -1, measureAccState = {}, miniature = false) {
     let notes = []; let ties = []; let tuplet = null;
     let lengths = block.lengths; let tieNext = block.tieNext || [];
@@ -1131,27 +1161,27 @@ function showPage(pageId) {
         let pObj = pitchArray ? pitchArray[startIndex + i] : null;
         let n = new VF.StaveNote({ clef: clef, keys: [getVexKey(pObj, clef)], duration: '8', auto_stem: true });
         applyAccidental(n, pObj, measureAccState);
-        if(isWrong) n.setStyle({ fillStyle: 'var(--wrong)', strokeStyle: 'var(--wrong)' });
+        wStyle(n, isWrong, i);
         if((startIndex + i) === activeNoteIdx) n.setStyle({ fillStyle: 'var(--accent)', strokeStyle: 'var(--accent)' });
         notes.push(n);
       }
       tuplet = new VF.Tuplet(notes, { num_notes: 3, notes_occupied: 2, ratioed: false });
       let beams = [new VF.Beam(notes, true)];
-      return { notes, ties, beams, tuplet, noteCount: 3 };
+      return wBeams({ notes, ties, beams, tuplet, noteCount: 3 });
     }
 
     if (block.hasRest) {   // v.116.15 有休止符的拍：依序畫音符與休止符；pnotes＝只有音符（對應音高、連結線、點選框）
       const pnotes = []; let k = 0;
       block.syms.forEach(sy => {
-        if (sy.rest) { const r = restNote(sy.len, clef); if (isWrong) r.setStyle({ fillStyle: 'var(--wrong)', strokeStyle: 'var(--wrong)' }); notes.push(r); return; }
+        if (sy.rest) { const r = restNote(sy.len, clef); wStyle(r, wRest(isWrong)); notes.push(r); return; }
         const idx = k++, pObj = pitchArray ? pitchArray[startIndex + idx] : null, D = noteDur(sy.len);
         const n1 = new VF.StaveNote({ clef: clef, keys: [getVexKey(pObj, clef)], duration: D[0], auto_stem: true }); if (D[1]) n1.addDot(0);
         applyAccidental(n1, pObj, measureAccState);
-        if (isWrong) n1.setStyle({ fillStyle: 'var(--wrong)', strokeStyle: 'var(--wrong)' });
+        wStyle(n1, isWrong, idx);
         if ((startIndex + idx) === activeNoteIdx) n1.setStyle({ fillStyle: 'var(--accent)', strokeStyle: 'var(--accent)' });
         notes.push(n1); pnotes.push(n1);
       });
-      return { notes, ties, beams: restBeams(notes), tuplet: null, noteCount, pnotes };
+      return wBeams({ notes, ties, beams: restBeams(notes), tuplet: null, noteCount, pnotes });
     }
 
     let needsExtraSpacing = !miniature && EXTRA_SPACING_IDS.includes(block.id);
@@ -1169,7 +1199,7 @@ function showPage(pageId) {
 
       applyAccidental(n1, pObj, measureAccState);
 
-      if(isWrong) n1.setStyle({ fillStyle: 'var(--wrong)', strokeStyle: 'var(--wrong)' });
+      wStyle(n1, isWrong, idx);
       if((startIndex + idx) === activeNoteIdx) n1.setStyle({ fillStyle: 'var(--accent)', strokeStyle: 'var(--accent)' });
       if(needsExtraSpacing && typeof n1.setExtraRightPx === 'function') n1.setExtraRightPx(25);
       notes.push(n1);
@@ -1181,7 +1211,7 @@ function showPage(pageId) {
 
     const beamNotes = notes.filter(n => n.duration.includes('8') || n.duration.includes('16'));
     const beams = beamNotes.length > 1 ? [new VF.Beam(beamNotes, true)] : [];
-    return { notes, ties, beams, tuplet, noteCount };
+    return wBeams({ notes, ties, beams, tuplet, noteCount });
   }
 
   /* 節奏型小圖（設定頁與作答鍵盤的按鈕）的音符排版。
@@ -1349,9 +1379,10 @@ function showPage(pageId) {
         ? markWrongBeats(seq, correctSeq, tieArr, correctTie || [], cfg.beatsPerBar, cfg.barsCount)
         : null;
       /* v.106.1：音高錯誤改成逐拍比「聽到的音高」，記法不同（二分音符 vs 四分⌒四分）也對得上 */
-      let pitchBeatsU = null, pitchBeatsC = null;
+      let pitchBeatsU = null, pitchBeatsC = null, pbU = 0;
+      const pitchAt = (list, off) => { if (!list) return null; for (const e of list) { const k = e.indexOf(':'); if (+e.slice(0, k) === off) return e; } return null; };
       if (correctSeq && correctPitch) {
-        const U = beatUnitOf(correctSeq, seq);
+        const U = beatUnitOf(correctSeq, seq); pbU = U;
         pitchBeatsU = beatPitches(seq, tieArr, pitchArray, U);
         pitchBeatsC = beatPitches(correctSeq, correctTie || [], correctPitch, U);
       }
@@ -1393,9 +1424,22 @@ function showPage(pageId) {
             let isWrong = false;
             if(correctSeq && correctPitch) {
               const span = spanOf(seq, globalBeatIdx);
+              let rb = false, pm = false;
               for (let k = 0; k < span; k++) {
                 const bi = globalBeatIdx + k;
-                if ((wrongRhythmBeats && wrongRhythmBeats[bi]) || !sameList(pitchBeatsU[bi], pitchBeatsC[bi])) isWrong = true;
+                if (wrongRhythmBeats && wrongRhythmBeats[bi]) rb = true;
+                if (!sameList(pitchBeatsU[bi], pitchBeatsC[bi])) pm = true;
+              }
+              if (rb) isWrong = 'r';   // v.117：節奏錯＝整拍紅色
+              else if (pm) {           // 節奏對、音高錯＝只標錯的音（橘色）
+                const L = block.lengths || [], arr = new Array(L.length).fill(false);
+                let pos = globalBeatIdx * pbU;
+                for (let k = 0; k < L.length; k++) {
+                  const bi = Math.floor((pos + 1e-6) / pbU), off = Math.round(pos - bi * pbU);
+                  if (pitchAt(pitchBeatsU[bi], off) !== pitchAt(pitchBeatsC[bi], off)) arr[k] = 'p';
+                  pos += Math.round(L[k] * TIE_UNIT);
+                }
+                isWrong = arr;
               }
             }
             let hlNoteIdx = (interactive && activeTab === 'pitch') ? activeNote : -1;
@@ -2086,7 +2130,7 @@ function showPage(pageId) {
 
     /* 練習頁上方的狀態列；有調性時顯示這一題實際用的難度（排不出變化音而改用 Lv.1 時註明） */
     updateBadge: function() {
-      const tn = this.tonal ? '有調性 Lv.' + this.usedLevel + (this.usedLevel < this.level ? '（拍數太少，改用 Lv.1）' : '') + '｜' : '';
+      const tn = this.tonal ? '有調性 變化音 Lv.' + this.usedLevel + (this.usedLevel < this.level ? '（拍數太少，改用 Lv.1）' : '') + '｜' : '';
       document.getElementById('mel-statusBadge').textContent = `${this.clef === 'treble' ? '高音' : '低音'}｜${this.meter}拍｜${this.barsCount}小節｜${tn}${(this.meterType === 'compound' ? '♪' : '♩')} = ${this.bpm}`;
     },
 
@@ -2097,7 +2141,7 @@ function showPage(pageId) {
       const pool = Array.from(this.selectedPatterns), T = this.totalBeats;
       /* v.106.1：兩拍節奏型只在可以放的位置參加抽選（同節奏頁） */
       for(let i=0; i<T; ){
-        let cand = pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < T && twoBeatOK(i, this.beatsPerBar)));
+        let cand = pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < T && twoBeatOK(i, this.beatsPerBar, id)));
         const id = cand.length ? cand[Math.floor(Math.random() * cand.length)] : '4';
         this.questionSeq.push(id); i++;
         if (isTwoBeat(id)) { this.questionSeq.push(CONT); i++; }
@@ -2126,7 +2170,7 @@ function showPage(pageId) {
     rerollBeats: function(a, b) {
       const pool = Array.from(this.selectedPatterns), seq = this.questionSeq, T = this.totalBeats;
       for (let i = a; i < b; ) {
-        const cand = pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < b && twoBeatOK(i, this.beatsPerBar)));
+        const cand = pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < b && twoBeatOK(i, this.beatsPerBar, id)));
         const id = cand.length ? cand[Math.floor(Math.random() * cand.length)] : '4';
         seq[i] = id; i++;
         if (isTwoBeat(id)) { seq[i] = CONT; i++; }
@@ -2935,8 +2979,9 @@ function showPage(pageId) {
               <button class="select-all-btn exp-mini mel-rev-export" title="導出正解">⬇️</button>
             </div>
           </div>
-          <div class="review-label">你的作答 (紅色為錯誤音符)：</div>
+          <div class="review-label">你的作答：</div>
           <div class="review-staff"><div id="mel-rev-user-${uid}"></div></div>
+          <div class="err-legend"><span><i class="lg-r"></i>橘色＝節奏錯</span><span><i class="lg-p"></i>紅色＝音高錯</span></div>
           <div class="review-label" style="margin-top:8px;">正確解答：</div>
           <div class="review-staff"><div id="mel-rev-correct-${uid}"></div></div>
         `;

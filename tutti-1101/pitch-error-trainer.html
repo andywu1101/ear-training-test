@@ -652,7 +652,7 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
   const CONT = 'cont';
   ALL_BLOCKS[CONT] = { id: CONT, lengths: [], tieNext: [], isTuplet: false, type: 'simple', beats: 1 };
   const isTwoBeat = id => TWO_BEAT.includes(id);
-  function twoBeatOK(i, bpb){ const p = i % bpb; return p + 1 < bpb && !(bpb === 4 && p % 2 === 1) && !(bpb === 5 && p > 2); }   // 5/4（v110）：只從第 1、2、3 拍開始
+  function twoBeatOK(i, bpb, id){ const p = i % bpb; if (bpb === 4 && p === 1 && id === '8') return true; /* v.117：4/4 四分＋二分＋四分 */ return p + 1 < bpb && !(bpb === 4 && p % 2 === 1) && !(bpb === 5 && p > 2); }   // 5/4（v110）：只從第 1、2、3 拍開始
 
   const VF = Vex.Flow;
 
@@ -1396,7 +1396,7 @@ document.addEventListener('keydown', function(e){ if(e.key==='Escape'){ document
     for(let i = 0; i < totalBeats; i++){
       if(seq[i] === CONT) continue;   // v.106.1：兩拍節奏型的延續格
       const left = totalBeats - i - 1;
-      const fit = id => !isTwoBeat(id) || (i + 1 < totalBeats && twoBeatOK(i, bpb));
+      const fit = id => !isTwoBeat(id) || (i + 1 < totalBeats && twoBeatOK(i, bpb, id));
       const ok = pool.filter(id => fit(id) && used + notesOfPattern(id) + left - (isTwoBeat(id) ? 1 : 0) <= budget);
       let id;
       if(ok.length) id = pick(ok);

@@ -34,6 +34,7 @@
     --paper: #efeee6; --panel: #fbfaf6; --panel-border: #ddd8c9; --hairline: #e2ddce;
     --ink: #262420; --ink-soft: #75705f; --accent: #33415c; --accent-soft: rgba(51,65,92,0.08);
     --accent-line: rgba(51,65,92,0.35); --correct: #4b7a5b; --wrong: #a6493b; --wrong-soft: rgba(166,73,59,0.09); --radius: 16px;
+    --rhythm-wrong: #d9822b; --pitch-wrong: #c62828;   /* v.117（作者 2026-12-30）：對答案 節奏錯＝整拍橘色、音高錯＝錯音符頭紅色 */
     --font-display: 'Fraunces', -apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; --font-body: 'Inter', -apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; --font-mono: 'JetBrains Mono', monospace;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -79,6 +80,7 @@
   .pattern-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-bottom: 24px; }
   .pattern-item { display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fff; border: 2px solid var(--panel-border); border-radius: 10px; padding: 4px; cursor: pointer; transition: 0.1s; height: 60px; overflow: hidden; }
   .pattern-item.selected { border-color: var(--accent); background: var(--accent-soft); }
+  .pattern-item.off { opacity: 0.28; filter: grayscale(1); pointer-events: none; }   /* v.117：這個難易度用不到的節奏型 */
   .pattern-item svg { pointer-events: none; }
 
   .start-big-btn { width: 100%; font-weight: 700; font-size: 16px; padding: 16px; border-radius: var(--radius); background: var(--accent); color: var(--panel); border: none; cursor: pointer; margin-bottom: 12px; box-shadow: 0 4px 16px rgba(51,65,92,0.2); transition: filter 0.2s; }
@@ -257,6 +259,7 @@
     #pageTpAnswer > :is(.review-label, .review-staff), #pageTpReview > #tp-reviewList{ max-width:none; }
     #pageTpAnswer .review-staff svg, #pageTpReview .review-staff svg{ display:block; margin-left:auto; margin-right:auto; }
   }
+  .err-legend{ display:flex; gap:16px; justify-content:center; font-size:12.5px; color:var(--ink-soft,#666); margin:6px 0 2px; } .err-legend i{ display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:-1px; } .err-legend .lg-r{ background:var(--rhythm-wrong); } .err-legend .lg-p{ background:var(--pitch-wrong); }
 </style>
 </head>
 <body>
@@ -324,6 +327,17 @@
         </div>
       </div>
     </div>
+    <!-- v.117：難易度（作者 2026-12-30） -->
+    <div class="switch-row">
+      <div class="switch-group">
+        <div class="switch-group-label">難易度<span class="opt-new">New!</span></div>
+        <div class="switch-btns" id="tp-diffSwitch">
+          <button class="mode-btn" data-diff="1">Lv.1 初級</button>
+          <button class="mode-btn active" data-diff="2">Lv.2 中級</button>
+          <button class="mode-btn" data-diff="3">Lv.3 高級</button>
+        </div>
+      </div>
+    </div>
     <div class="switch-row" id="tp-tonalOptions" style="display:none;">
       <div class="switch-group">
         <div class="switch-group-label">調號</div>
@@ -342,7 +356,7 @@
         </div>
       </div>
       <div class="switch-group">
-        <div class="switch-group-label">難度 <span id="tp-levelNote" style="color:var(--ink-soft); font-weight:400;"></span></div>
+        <div class="switch-group-label">變化音 <span id="tp-levelNote" style="color:var(--ink-soft); font-weight:400;"></span></div>
         <div class="switch-btns" id="tp-levelSwitch">
           <button class="mode-btn active" data-level="1">Lv.1 無變化音</button>
           <button class="mode-btn" data-level="2">Lv.2 近系調變化音</button>
@@ -484,8 +498,9 @@
       <button class="action-btn" id="tp-ansPlayBottom">🎵 正解低音</button>
       <button class="action-btn exp-btn" id="tp-ansExport" title="導出正解">⬇️</button>
     </div>
-    <div class="review-label">你的作答 (紅色為錯誤音符)：</div>
+    <div class="review-label">你的作答：</div>
     <div class="review-staff"><div id="tp-ansUser"></div></div>
+    <div class="err-legend"><span><i class="lg-r"></i>橘色＝節奏錯</span><span><i class="lg-p"></i>紅色＝音高錯</span></div>
     <div class="review-label" style="margin-top:8px;">正確解答：</div>
     <div class="review-staff"><div id="tp-ansCorrect"></div></div>
     <div class="unified-action-row" style="margin-top:18px;">
@@ -835,7 +850,7 @@ function showPage(pageId) {
   /* 多拍節奏型能不能從第 i 格開始（不跨小節線）：兩拍照原本規則；附點二分 3/4 整小節、4/4 第 1～2 拍、5/4 第 1～3 拍；全音符 4/4 第 1 拍、5/4 第 1～2 拍 */
   function multiOK(id, i, bpb) {
     const n = beatsOf(id), p = i % bpb;
-    if (n === 2) return twoBeatOK(i, bpb);
+    if (n === 2) return twoBeatOK(i, bpb, id);
     if (n === 3) return (bpb === 3 && p === 0) || (bpb === 4 && p <= 1) || (bpb === 5 && p <= 2);
     if (n === 4) return (bpb === 4 && p === 0) || (bpb === 5 && p <= 1);
     return true;
@@ -908,9 +923,10 @@ function showPage(pageId) {
     return out;
   }
   function noteDur(len) { return { 1: ['16', 0], 2: ['8', 0], 3: ['8', 1], 4: ['q', 0], 6: ['q', 1], 8: ['h', 0], 12: ['h', 1], 16: ['w', 0] }[len] || ['q', 0]; }
-  function twoBeatOK(i, beatsPerBar) {
+  function twoBeatOK(i, beatsPerBar, id) {
     const p = i % beatsPerBar;
     if (p + 1 >= beatsPerBar) return false;
+    if (beatsPerBar === 4 && p === 1 && id === '8') return true;   // v.117（作者 2026-12-30）：4/4「四分＋二分＋四分」——只有二分音符可以從第 2 拍開始（其他跨小節中間的用連結線）
     if (beatsPerBar === 4 && p % 2 === 1) return false;
     if (beatsPerBar === 5 && p > 2) return false;   // 5/4（v110）：只從第 1、2、3 拍開始
     return true;
@@ -1120,6 +1136,32 @@ function showPage(pageId) {
     }
   }
 
+  /* v.117（作者 2026-12-30）：對答案上色——'r' 或 true＝節奏錯（整拍橘色：符頭、符桿、符尾、符槓、休止符）；
+     'p'＝節奏對、音高錯（只把錯音的符頭、臨時記號、加線標紅色）。w 可以是整拍一個值，或每顆音一個值的陣列 */
+  function wStyle(n, w, j) {
+    const v = Array.isArray(w) ? w[j] : w; if (!v) return;
+    if (v !== 'p') { const c = 'var(--rhythm-wrong)'; n.setStyle({ fillStyle: c, strokeStyle: c }); n.__rw = true; return; }
+    const s = { fillStyle: 'var(--pitch-wrong)', strokeStyle: 'var(--pitch-wrong)' };
+    n.setKeyStyle(0, s); n.setLedgerLineStyle(s);
+    (n.getModifiers ? n.getModifiers() : n.modifiers || []).forEach(m => { if (m.getCategory && m.getCategory() === 'accidentals') m.setStyle(s); });
+  }
+  /* 符槓另有自己的顏色：整組音符都是節奏錯時符槓也變橘色 */
+  /* 三連音的「3」和括弧：整組音符都是節奏錯時一起變橘色（VexFlow 的 Tuplet 不吃 setStyle，畫的時候包一層） */
+  (function () {
+    const T = VF.Tuplet.prototype; if (T.__wOrig) return; T.__wOrig = T.draw;
+    T.draw = function () {
+      const ns = this.notes || [], on = ns.length && ns.every(n => n.__rw), ctx = this.context;
+      if (on && ctx) { ctx.save(); ctx.setFillStyle('var(--rhythm-wrong)'); ctx.setStrokeStyle('var(--rhythm-wrong)'); }
+      const r = T.__wOrig.apply(this, arguments);
+      if (on && ctx) ctx.restore();
+      return r;
+    };
+  })();
+  function wBeams(r) {
+    if (r && r.beams) r.beams.forEach(b => { if (b.notes && b.notes.length && b.notes.every(n => n.__rw)) b.setStyle({ fillStyle: 'var(--rhythm-wrong)', strokeStyle: 'var(--rhythm-wrong)' }); });
+    return r;
+  }
+  function wRest(w) { return Array.isArray(w) ? (w.length && w.every(x => x === 'r' || x === true) ? 'r' : false) : w; }
   function getVexNotes(block, isWrongArray, pitchArray, startIndex, clef, activeNoteIdx = -1, measureAccState = {}, miniature = false) {
     let notes = []; let ties = []; let tuplet = null;
     let lengths = block.lengths; let tieNext = block.tieNext || [];
@@ -1130,27 +1172,27 @@ function showPage(pageId) {
         let pObj = pitchArray ? pitchArray[startIndex + i] : null;
         let n = new VF.StaveNote({ clef: clef, keys: [getVexKey(pObj, clef)], duration: '8', auto_stem: true });
         applyAccidental(n, pObj, measureAccState);
-        if(isWrongArray && isWrongArray[i]) n.setStyle({ fillStyle: 'var(--wrong)', strokeStyle: 'var(--wrong)' });
+        wStyle(n, isWrongArray, i);
         if((startIndex + i) === activeNoteIdx) n.setStyle({ fillStyle: 'var(--accent)', strokeStyle: 'var(--accent)' });
         notes.push(n);
       }
       tuplet = new VF.Tuplet(notes, { num_notes: 3, notes_occupied: 2, ratioed: false });
       let beams = [new VF.Beam(notes, true)];
-      return { notes, ties, beams, tuplet, noteCount: 3 };
+      return wBeams({ notes, ties, beams, tuplet, noteCount: 3 });
     }
 
     if (block.hasRest) {   // v.116.15 有休止符的拍：依序畫音符與休止符；pnotes＝只有音符（對應音高、連結線、點選框）
       const pnotes = []; let k = 0;
       block.syms.forEach(sy => {
-        if (sy.rest) { notes.push(restNote(sy.len, clef)); return; }
+        if (sy.rest) { const r = restNote(sy.len, clef); wStyle(r, wRest(isWrongArray)); notes.push(r); return; }
         const idx = k++, pObj = pitchArray ? pitchArray[startIndex + idx] : null, D = noteDur(sy.len);
         const n1 = new VF.StaveNote({ clef: clef, keys: [getVexKey(pObj, clef)], duration: D[0], auto_stem: true }); if (D[1]) n1.addDot(0);
         applyAccidental(n1, pObj, measureAccState);
-        if (isWrongArray && isWrongArray[idx]) n1.setStyle({ fillStyle: 'var(--wrong)', strokeStyle: 'var(--wrong)' });
+        wStyle(n1, isWrongArray, idx);
         if ((startIndex + idx) === activeNoteIdx) n1.setStyle({ fillStyle: 'var(--accent)', strokeStyle: 'var(--accent)' });
         notes.push(n1); pnotes.push(n1);
       });
-      return { notes, ties, beams: restBeams(notes), tuplet: null, noteCount, pnotes };
+      return wBeams({ notes, ties, beams: restBeams(notes), tuplet: null, noteCount, pnotes });
     }
 
     let needsExtraSpacing = !miniature && EXTRA_SPACING_IDS.includes(block.id);
@@ -1168,7 +1210,7 @@ function showPage(pageId) {
 
       applyAccidental(n1, pObj, measureAccState);
 
-      if(isWrongArray && isWrongArray[idx]) n1.setStyle({ fillStyle: 'var(--wrong)', strokeStyle: 'var(--wrong)' });
+      wStyle(n1, isWrongArray, idx);
       if((startIndex + idx) === activeNoteIdx) n1.setStyle({ fillStyle: 'var(--accent)', strokeStyle: 'var(--accent)' });
       if(needsExtraSpacing && typeof n1.setExtraRightPx === 'function') n1.setExtraRightPx(25);
       notes.push(n1);
@@ -1180,7 +1222,7 @@ function showPage(pageId) {
 
     const beamNotes = notes.filter(n => n.duration.includes('8') || n.duration.includes('16'));
     const beams = beamNotes.length > 1 ? [new VF.Beam(beamNotes, true)] : [];
-    return { notes, ties, beams, tuplet, noteCount };
+    return wBeams({ notes, ties, beams, tuplet, noteCount });
   }
 
   /* 節奏型小圖（設定頁與作答鍵盤的按鈕）的音符排版。
@@ -1419,14 +1461,14 @@ function showPage(pageId) {
                         const span = spanOf(vSeq, gBeat);
                         let rhythmBad = false;
                         for (let k = 0; k < span; k++) if (wrongArrOfBeat && wrongArrOfBeat[gBeat + k]) rhythmBad = true;
-                        if (rhythmBad) isWrongArr.fill(true);
+                        if (rhythmBad) isWrongArr.fill('r');   // v.117：節奏錯＝整拍紅色
                         else {
                             const P = pb[part], U = P.U;
                             let pos = gBeat * U;
                             for(let k = 0; k < block.lengths.length; k++) {
                                 const bi = Math.floor((pos + 1e-6) / U), off = Math.round(pos - bi * U);
                                 const eu = pitchAt(P.u[bi], off), ec = pitchAt(P.c[bi], off);
-                                if (eu !== ec) isWrongArr[k] = true;
+                                if (eu !== ec) isWrongArr[k] = 'p';   // v.117：音高錯＝橘色
                                 pos += Math.round(block.lengths[k] * TIE_UNIT);
                             }
                         }
@@ -2084,7 +2126,7 @@ function showPage(pageId) {
     userSeq: { top: [], bottom: [] }, userPitch: { top: [], bottom: [] },
     tieEnabled: false, questionTie: { top: [], bottom: [] }, userTie: { top: [], bottom: [] }, tieMin: 1, tieMax: 0,
     /* v.116：有調性旋律（同單旋律）；qKey＝這一題的調（null＝無調性） */
-    tonal: false, keyRange: 'all', keyMode: 'both', level: 1, repeatOK: true, qKey: null, usedLevel: 1,
+    tonal: false, keyRange: 'all', keyMode: 'both', level: 1, repeatOK: true, qKey: null, usedLevel: 1, diff: 2, usedDiff: 2,
     isPlaying: false, hasPlayed: false, activeTab: 'rhythm',
     activePart: 'top',
     activeSlotIdx: { top: 0, bottom: 0 }, activeNoteIdx: { top: 0, bottom: 0 },
@@ -2105,15 +2147,30 @@ function showPage(pageId) {
       (keep.length ? keep : order).forEach(id => this.selectedPatterns.add(id));
       order.forEach(id => {
         const item = document.createElement('div'); item.className = 'pattern-item' + (this.selectedPatterns.has(id) ? ' selected' : '');
+        item.dataset.pid = id;
         const svgContainer = document.createElement('div'); item.appendChild(svgContainer);
         item.onclick = () => {
+          if (item.classList.contains('off')) return;
           if (this.selectedPatterns.has(id)) { this.selectedPatterns.delete(id); item.classList.remove('selected'); }
           else { this.selectedPatterns.add(id); item.classList.add('selected'); }
-          document.getElementById('tp-enterBtn').disabled = this.selectedPatterns.size === 0;
+          this.refreshEnter();
         };
         grid.appendChild(item); setTimeout(() => drawMiniRhythm(svgContainer, id), 10);
       });
-      document.getElementById('tp-enterBtn').disabled = this.selectedPatterns.size === 0;
+      this.refreshGridOff();
+    },
+    /* v.117 難易度：這個難易度兩個聲部都用不到的節奏型變灰不能點（勾選照樣記住）；可用的都沒勾時不能開始 */
+    diffUsable: function(id) {
+      const d = this.diff || 3; if (d >= 3) return true;
+      if (this.meterType === 'compound') return d === 1 ? ['6', '4-2', '2-4', '2-2-2'].includes(id) : this.onsetsOf(id, false).length <= 4;
+      return d === 1 ? this.noSixteenth(id) : true;
+    },
+    refreshGridOff: function() {
+      document.querySelectorAll('#settingsPatternGrid .pattern-item').forEach(it => { if (it.dataset.pid) it.classList.toggle('off', !this.diffUsable(it.dataset.pid)); });
+      this.refreshEnter();
+    },
+    refreshEnter: function() {
+      const b = document.getElementById('tp-enterBtn'); if (b) b.disabled = !Array.from(this.selectedPatterns).some(id => this.diffUsable(id));
     },
     /* v.116 設定記憶用：兩組節奏型勾選的取出與放回 */
     patternMemory: function() {
@@ -2177,15 +2234,17 @@ function showPage(pageId) {
       el.textContent = (this.level >= 2 && bars * bpb < 4) ? '（拍數太少，改用 Lv.1）' : '';
     },
     updateBadge: function() {
-      const tn = this.tonal ? '有調性 Lv.' + this.usedLevel + (this.usedLevel < this.level ? '（拍數太少，改用 Lv.1）' : '') + '｜' : '';
-      document.getElementById('tp-statusBadge').textContent = `大譜表｜${this.meter}拍｜${this.barsCount}小節｜${tn}${(this.meterType === 'compound' ? '♪' : '♩')} = ${this.bpm}`;
+      const tn = this.tonal ? '有調性 變化音 Lv.' + this.usedLevel + (this.usedLevel < this.level ? '（拍數太少，改用 Lv.1）' : '') + '｜' : '';
+      const DN = { 1: '初級', 2: '中級', 3: '高級' }, d = this.diff || 3, ud = this.usedDiff || d;   // v.117 難易度
+      const dn = DN[d] + (ud > d ? '（改用' + DN[ud] + '）' : '') + '｜';
+      document.getElementById('tp-statusBadge').textContent = `大譜表｜${this.meter}拍｜${this.barsCount}小節｜${tn}${dn}${(this.meterType === 'compound' ? '♪' : '♩')} = ${this.bpm}`;
     },
 
     /* 節奏：照勾選的節奏型逐拍抽（v.106.1：兩拍節奏型只在可以放、而且內部拍界沒有連結線的位置參加抽選） */
     genRhythm: function(tie) {
       const seq = [], pool = Array.from(this.selectedPatterns);
       for(let i=0; i<this.totalBeats; ){
-        const cand = pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < this.totalBeats && twoBeatOK(i, this.beatsPerBar) && !tie[i]));
+        const cand = pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < this.totalBeats && twoBeatOK(i, this.beatsPerBar, id) && !tie[i]));
         const id = cand.length ? cand[Math.floor(Math.random() * cand.length)] : '4';
         seq.push(id); i++;
         if (isTwoBeat(id)) { seq.push(CONT); i++; }
@@ -2193,11 +2252,151 @@ function showPage(pageId) {
       if (this.pickup8) pkApply(seq, this, 0, this.totalBeats, () => this.pickOneBeat());   // v.116 弱起
       return seq;
     },
-    pickOneBeat: function() { const pool = Array.from(this.selectedPatterns).filter(id => !isTwoBeat(id)); return pool.length ? pool[Math.floor(Math.random() * pool.length)] : '4'; },
+    /* ===== v.117 兩聲部難易度（作者 2026-12-30）=====
+       Lv.1 初級：低音只用長音（單拍子四分、二分；複拍子附點四分）；上方不出十六分音符；低音在拍頭起音的那一拍，上方最多只在拍頭起一個音。
+       Lv.2 中級：低音不出十六分、三連音；兩個聲部同時起音的拍最多連續 2 拍。
+       Lv.3 高級：照原本（各抽各的）。勾選的節奏型與難度衝突時難度優先，沒有可用的就補四分（複拍子附點四分）。 */
+    defBeat: function() { return this.meterType === 'compound' ? '6' : '4'; },
+    noSixteenth: function(id) { const b = ALL_BLOCKS[id]; return b && !b.hasRest && (b.isTuplet || b.lengths.every(l => Math.abs(l % 2) < 1e-9)); },
+    diffPools: function(d) {
+      const sel = Array.from(this.selectedPatterns), def = [this.defBeat()];
+      let bass = sel, top = sel;
+      if (this.meterType === 'compound' && d <= 2) {   // 作者 2026-12-30：複拍子初級上下、中級低音＝附點四分、四分＋八分、八分＋四分、三個八分；中級上方＝一拍四個音以內
+        const C4 = ['6', '4-2', '2-4', '2-2-2'];
+        bass = sel.filter(id => C4.includes(id));
+        top = d === 1 ? bass.slice() : sel.filter(id => this.onsetsOf(id, false).length <= 4);
+      } else if (d === 1) {
+        const longs = this.meterType === 'compound' ? ['6'] : ['4', '8', '12', '16'];
+        bass = sel.filter(id => longs.includes(id));
+        top = sel.filter(id => this.noSixteenth(id));
+      } else if (d === 2) {
+        bass = sel.filter(id => this.noSixteenth(id) && !ALL_BLOCKS[id].isTuplet);
+      }
+      return { bass: bass.length ? bass : def, top: top.length ? top : def };
+    },
+    /* 某個節奏型放在第 i 拍時，各拍裡的起音位置（拍內 0～1）；tiedIn＝第一個音是前面連過來的 */
+    onsetsOf: function(id, tiedIn) {
+      const b = ALL_BLOCKS[id], span = isTwoBeat(id) ? 2 : 1, L = b.lengths, unit = L.reduce((x, y) => x + y, 0) / span, out = [];
+      let pos = 0; for (let k = 0; k < L.length; k++) { if (!(k === 0 && tiedIn) && !(k > 0 && b.tieNext && b.tieNext[k - 1])) out.push(pos / unit); pos += L[k]; }
+      return out;
+    },
+    beatOnsets: function(seq, tie) {
+      const T = this.totalBeats, on = Array.from({ length: T }, () => []);
+      for (let i = 0; i < T; i++) { const id = seq[i]; if (id === CONT || !ALL_BLOCKS[id] || ALL_BLOCKS[id].isVoid) continue;
+        this.onsetsOf(id, i > 0 && !!tie[i - 1]).forEach(x => { const bi = i + Math.floor(x + 1e-9); if (bi < T) on[bi].push(x - Math.floor(x + 1e-9)); }); }
+      return on;
+    },
+    genRhythmPool: function(tie, pool, okAt) {
+      const seq = [], T = this.totalBeats;
+      for (let i = 0; i < T; ) {
+        const fit = pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < T && twoBeatOK(i, this.beatsPerBar, id) && !tie[i]));
+        let cand = okAt ? fit.filter(id => okAt(i, id, seq)) : fit;
+        if (!cand.length && okAt) cand = [this.defBeat()].filter(id => okAt(i, id, seq));
+        if (!cand.length) cand = fit.length ? fit : [this.defBeat()];
+        const id = cand[Math.floor(Math.random() * cand.length)];
+        seq.push(id); i++;
+        if (isTwoBeat(id)) { seq.push(CONT); i++; }
+      }
+      if (this.pickup8) pkApply(seq, this, 0, T, () => this.pickOneBeat());   // v.116 弱起
+      return seq;
+    },
+    /* v.117 中級：檢查全曲兩聲部「一起動」的拍沒有連續超過 2 拍（長題目一句一句出，接縫處要另外查）。
+       單拍子＝兩聲部同時起音；複拍子＝兩聲部都在拍子裡面動 */
+    pairRunOK: function(sT, sB) {
+      if ((this.usedDiff || 3) !== 2) return true;
+      const tT = this.questionTie.top, tB = this.questionTie.bottom, oT = this.beatOnsets(sT, tT), oB = this.beatOnsets(sB, tB), E = 1e-6;
+      let run = 0;
+      for (let i = 0; i < this.totalBeats; i++) {
+        const both = this.meterType === 'compound' ? (oT[i].some(x => x > E) && oB[i].some(x => x > E)) : oT[i].some(x => oB[i].some(y => Math.abs(x - y) < E));
+        run = both ? run + 1 : 0; if (run > 2) return false;
+      }
+      return true;
+    },
+    /* 兩個聲部的節奏：初級、中級先出低音，再依低音出上方 */
+    genPair: function() {
+      const tT = this.questionTie.top, tB = this.questionTie.bottom, d = this.usedDiff || 3;
+      if (d >= 3) return { top: this.genRhythm(tT), bottom: this.genRhythm(tB) };
+      const P = this.diffPools(d);
+      if (this.meterType === 'compound') {
+        /* 複拍子（作者 2026-12-30）：兩個聲部逐拍一起選。「拍子裡面有動」＝拍頭以外還有起音。
+           初級：同一拍最多一個聲部在拍子裡面動；中級：兩個聲部都在拍子裡面動的拍最多連續 2 拍 */
+        const T = this.totalBeats, inner = (id, i, tie) => this.onsetsOf(id, i > 0 && !!tie[i - 1]).some(x => x > 1e-6);
+        const sB = [], sT = []; let run = 0;
+        for (let i = 0; i < T; i++) {
+          const combos = []; P.bass.forEach(x => P.top.forEach(y => combos.push([x, y])));
+          const both = c => inner(c[0], i, tB) && inner(c[1], i, tT);
+          const f = combos.filter(c => d === 1 ? !both(c) : (run < 2 || !both(c)));
+          const pool = f.length ? f : combos, c = pool[Math.floor(Math.random() * pool.length)];
+          sB.push(c[0]); sT.push(c[1]); run = both(c) ? run + 1 : 0;
+        }
+        if (this.pickup8) { pkApply(sB, this, 0, T, () => this.pickOneBeat()); pkApply(sT, this, 0, T, () => this.pickOneBeat()); }
+        return { top: sT, bottom: sB };
+      }
+      if (d === 1) {   // 初級：先出低音；低音在拍頭起音的拍，上方最多只在拍頭起一個音
+        const sB = this.genRhythmPool(tB, P.bass, null), bOn = this.beatOnsets(sB, tB);
+        const ok1 = (o, k) => !(bOn[k] && bOn[k].some(x => x < 1e-6)) || (o.length <= 1 && o.every(x => x < 1e-6));
+        const okAt = (i, id) => {
+          const on = this.onsetsOf(id, i > 0 && !!tT[i - 1]);
+          return ok1(on.filter(x => x < 1 - 1e-9), i) && (!isTwoBeat(id) || ok1(on.filter(x => x >= 1 - 1e-9).map(x => x - 1), i + 1));
+        };
+        return { top: this.genRhythmPool(tT, P.top, okAt), bottom: sB };
+      }
+      /* 中級：兩個聲部逐拍一起選；兩聲部同時起音的拍最多連續 2 拍——已經連續 2 拍時，這一拍要有一個聲部延續（二分音符或連結線），
+         連續 1 拍時，比較常先放二分音符。排不出來（例如 3/8 又沒有連結線）就重抽，最後取違規最少的 */
+      const T = this.totalBeats, same = (a, b) => !!a && !!b && a.some(x => b.some(y => Math.abs(x - y) < 1e-6));
+      const fit0 = (pool, i, tie) => pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < T && twoBeatOK(i, this.beatsPerBar, id) && !tie[i]));
+      const fit = (pool, i, tie) => { const f = fit0(pool, i, tie); return f.length ? f : [this.defBeat()]; };   // 這個位置都放不下就用四分
+      let best = null;
+      for (let att = 0, maxAtt = this.meterType === 'simple' ? 60 : 2; att < maxAtt; att++) {   // 複拍子沒有兩拍的節奏型，多抽也排不開
+        const sB = [], sT = []; let bad = 0;
+        const simAt = k => k >= 0 && same(this.beatOnsets(sT, tT)[k], this.beatOnsets(sB, tB)[k]);
+        for (let i = 0; i < T; i++) {
+          const cB = sB[i] === CONT ? [null] : fit(P.bass, i, tB), cT = sT[i] === CONT ? [null] : fit(P.top, i, tT);
+          const combos = []; cB.forEach(x => cT.forEach(y => combos.push([x, y])));
+          const run2 = simAt(i - 1) && simAt(i - 2), run1 = simAt(i - 1);
+          const score = ([x, y]) => {
+            const B = sB.slice(), Tt = sT.slice();
+            if (x) { B[i] = x; if (isTwoBeat(x)) B[i + 1] = CONT; }
+            if (y) { Tt[i] = y; if (isTwoBeat(y)) Tt[i + 1] = CONT; }
+            return same(this.beatOnsets(Tt, tT)[i], this.beatOnsets(B, tB)[i]);
+          };
+          let pool = combos;
+          if (run2) { const f = combos.filter(c => !score(c)); if (f.length) pool = f; else bad++; }
+          else if (run1 && Math.random() < 0.6) { const f = combos.filter(c => (c[0] && isTwoBeat(c[0])) || (c[1] && isTwoBeat(c[1]))); if (f.length) pool = f; }
+          const [x, y] = pool[Math.floor(Math.random() * pool.length)];
+          if (x) { sB[i] = x; if (isTwoBeat(x)) sB[i + 1] = CONT; }
+          if (y) { sT[i] = y; if (isTwoBeat(y)) sT[i + 1] = CONT; }
+        }
+        if (!best || bad < best.bad) best = { bad, sB, sT };
+        if (!bad) break;
+      }
+      if (this.pickup8) { pkApply(best.sB, this, 0, T, () => this.pickOneBeat()); pkApply(best.sT, this, 0, T, () => this.pickOneBeat()); }   // v.116 弱起
+      return { top: best.sT, bottom: best.sB };
+    },
+    pickOneBeat: function() { const pool = Array.from(this.selectedPatterns).filter(id => !isTwoBeat(id) && this.diffUsable(id)); return pool.length ? pool[Math.floor(Math.random() * pool.length)] : '4'; },
     /* v.116 弱起：弱起小節、最後一小節（與連進去的拍界）不放連結線 */
     pkTieOK: function(i) { return !this.pickup8 || (i >= this.beatsPerBar && i + 1 < this.totalBeats - this.beatsPerBar); },
 
-    generateTrack: function(isTop, tieArr) {
+    /* v.117 無調性初級、中級：上方每個音（含連結線延續的時值）和同時發聲的低音比對——
+       距離至少八度（初級）／五度（中級）；初級每個時間點、中級拍頭都要是記譜正確的協和音程（大小三、六度，完全五、八度） */
+    pairCheck: function(d, bSeq, bTie, bPitch) {
+      const PCV = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, AV = { n: 0, '#': 1, b: -1, '##': 2, bb: -2 };
+      const mi = p => 12 * (p.oct + 1) + PCV[p.step] + (AV[p.acc || 'n'] || 0), di = p => 'CDEFGAB'.indexOf(p.step) + 7 * p.oct;
+      const cons = (t, b) => { const df = mi(t) - mi(b), lv = ((di(t) - di(b)) % 7 + 7) % 7, sm = ((df % 12) + 12) % 12;
+        return (lv === 2 && (sm === 3 || sm === 4)) || (lv === 5 && (sm === 8 || sm === 9)) || (lv === 0 && sm === 0 && df > 0) || (lv === 4 && sm === 7); };
+      const bEv = this.tonalEventsOf(bSeq, bTie).map((e, k) => Object.assign({}, e, { p: bPitch[k] })), E = 1e-6, minD = d === 1 ? 12 : 7;
+      return (tp, x0, x1) => {
+        for (const b of bEv) {
+          if (!(b.pos < x1 - E && b.end > x0 + E)) continue;
+          if (mi(tp) - mi(b.p) < minD) return false;
+          if (d === 1 && !cons(tp, b.p)) return false;
+          if (d === 2) for (let x = Math.ceil(Math.max(x0, b.pos) - E); x < Math.min(x1, b.end) - E; x++) if (!cons(tp, b.p)) return false;
+        }
+        return true;
+      };
+    },
+
+    generateTrack: function(isTop, tieArr, seqIn, chk) {
       let pitch = [];
       const steps = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
       const accs = ['n', 'n', 'n', 'n', '#', 'b'];
@@ -2205,7 +2404,11 @@ function showPage(pageId) {
       let lastStepIdx = 0; let lastOct = baseOct;
       let tiedFromPrev = false;
       const tie = tieArr || [];
-      const seq = this.genRhythm(tie);
+      const seq = seqIn || this.genRhythm(tie);
+      /* v.117：每個音含連結線延續的起訖位置（給 chk 用） */
+      const ev = chk ? this.tonalEventsOf(seq, tie) : [], gEnd = [];
+      for (let k = ev.length - 1; k >= 0; k--) gEnd[k] = (k + 1 < ev.length && ev[k + 1].tied) ? gEnd[k + 1] : ev[k].end;
+      let ei = 0;
       for(let i=0; i<this.totalBeats; i++) {
         let pat = seq[i];
         let block = ALL_BLOCKS[pat];
@@ -2218,7 +2421,8 @@ function showPage(pageId) {
           } else {
              /* v.116 同音重複關閉：和同一聲部前一個音同音高（含異名同音）就重抽 */
              const prevP = pitch[pitch.length - 1];
-             for (let tryN = 0; tryN < 40; tryN++) {
+             let found = !chk;
+             for (let tryN = 0; tryN < (chk ? 300 : 40); tryN++) {
                let stepIdx = (lastStepIdx + (Math.floor(Math.random() * 5) - 2) + 7) % 7;
                let oct = lastOct;
                if(stepIdx < lastStepIdx && Math.random() < 0.2) oct += 1;
@@ -2228,10 +2432,13 @@ function showPage(pageId) {
                let acc = accs[Math.floor(Math.random() * accs.length)];
                newPitch = { step: steps[stepIdx], oct: oct, acc: acc };
                newPitch = this.sanitizePitch(newPitch);
-               if (this.repeatOK || !prevP || getPitchFromObj(newPitch) !== getPitchFromObj(prevP)) break;
+               if (!(this.repeatOK || !prevP || getPitchFromObj(newPitch) !== getPitchFromObj(prevP))) continue;
+               if (chk && !chk(newPitch, ev[ei].pos, gEnd[ei])) continue;
+               found = true; break;
              }
+             if (!found) return null;
           }
-          pitch.push(newPitch);
+          pitch.push(newPitch); ei++;
           lastStepIdx = steps.indexOf(newPitch.step); lastOct = newPitch.oct;
           // 一拍的最後一個音：改看跨拍連結線，讓被連結的兩個音音高相同
           tiedFromPrev = (k < numNotes - 1)
@@ -2283,7 +2490,7 @@ function showPage(pageId) {
     rerollSeq: function(seq, tie, a, b) {
       const pool = Array.from(this.selectedPatterns);
       for (let i = a; i < b; ) {
-        const cand = pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < b && twoBeatOK(i, this.beatsPerBar) && !tie[i]));
+        const cand = pool.filter(id => !isTwoBeat(id) || (this.meterType === 'simple' && i + 1 < b && twoBeatOK(i, this.beatsPerBar, id) && !tie[i]));
         const id = cand.length ? cand[Math.floor(Math.random() * cand.length)] : '4';
         seq[i] = id; i++;
         if (isTwoBeat(id)) { seq[i] = CONT; i++; }
@@ -2319,27 +2526,33 @@ function showPage(pageId) {
       return (!isInt(inBeat[0].pos) || inBeat.length === 2) ? last.pos : null;
     },
 
-    genTonal: function(level, useTies) {
-      const t0 = Date.now(), keepTie = this.tieEnabled, long = this.barsCount - (this.pickup8 ? 1 : 0) >= 8, budget = long ? 20000 : 900;   // 長題目（出考卷）一句一句出，時間放寬
+    genTonal: function(level, useTies, bud) {
+      const t0 = Date.now(), keepTie = this.tieEnabled, long = this.barsCount - (this.pickup8 ? 1 : 0) >= 8, budget = long ? 20000 : (bud || 900);   // 長題目（出考卷）一句一句出，時間放寬
       if (!useTies) this.tieEnabled = false;
       try {
+        let runRej = 0;
         for (let roll = 0; roll < 80; roll++) {
           this.genTies();
-          const sT = this.genRhythm(this.questionTie.top), eT = this.tonalEventsOf(sT, this.questionTie.top);
+          let pr = this.genPair(), sT = pr.top, sB = pr.bottom;
+          let eT = this.tonalEventsOf(sT, this.questionTie.top), eB = this.tonalEventsOf(sB, this.questionTie.bottom);
           /* 上方最後一個音在最後一拍中間、而且倒數第二音在拍頭（或是連過來的長音）時，一定要在最後一拍裡面 V–I，
-             低音也要在那個位置起音：低音節奏先多抽幾次找符合的 */
-          const needAt = this.splitPointOf(eT);
-          let sB = this.genRhythm(this.questionTie.bottom), eB = this.tonalEventsOf(sB, this.questionTie.bottom);
+             低音也要在那個位置起音：低音節奏先多抽幾次找符合的（v.117 初級、中級：兩個聲部一起重抽） */
+          let needAt = this.splitPointOf(eT);
           for (let k = 0; needAt != null && k < 25 && !eB.some(e => !e.tied && Math.abs(e.pos - needAt) < 1e-6); k++) {
-            sB = this.genRhythm(this.questionTie.bottom); eB = this.tonalEventsOf(sB, this.questionTie.bottom);
+            if ((this.usedDiff || 3) >= 3) sB = this.genRhythm(this.questionTie.bottom);
+            else { pr = this.genPair(); sT = pr.top; sB = pr.bottom; eT = this.tonalEventsOf(sT, this.questionTie.top); needAt = this.splitPointOf(eT); }
+            eB = this.tonalEventsOf(sB, this.questionTie.bottom);
           }
           const opt = { top: eT, bottom: eB,
-            bpb: this.beatsPerBar, bars: this.barsCount, level: level, range: this.keyRange, mode: this.keyMode, repeat: this.repeatOK, tries: 120, deadline: t0 + budget, pickup: !!this.pickup8 };
+            bpb: this.beatsPerBar, bars: this.barsCount, level: level, range: this.keyRange, mode: this.keyMode, repeat: this.repeatOK, tries: 120, deadline: t0 + budget, pickup: !!this.pickup8, diff: this.usedDiff || 3 };
           if (long) opt.reroll = (q, s0, n) => {
             const a = s0, b = s0 + n * this.beatsPerBar, tT = this.questionTie.top, tB = this.questionTie.bottom;
             for (let i = a; i < b; i++) { tT[i] = false; tB[i] = false; }
             if (this.tieEnabled) this.placeTiesSeg(a, b);
-            this.rerollSeq(sT, tT, a, b); this.rerollSeq(sB, tB, a, b);
+            if ((this.usedDiff || 3) < 3) {   // v.117 難易度：兩個聲部一起重抽這一句（中級另外查接縫）
+              for (let k = 0; k < 30; k++) { const pr = this.genPair(); for (let i = a; i < b; i++) { sT[i] = pr.top[i]; sB[i] = pr.bottom[i]; } if (this.pairRunOK(sT, sB)) break; }
+            }
+            else { this.rerollSeq(sT, tT, a, b); this.rerollSeq(sB, tB, a, b); }
             return { top: this.tonalEventsOf(sT, tT), bottom: this.tonalEventsOf(sB, tB) };
           };
           if (long) opt.copyRhythm = (a, b, n) => {   // v.116 曲式：反覆句的前兩小節照抄來源句兩個聲部的節奏（範圍內的連結線也抄，最後一拍不連出去）
@@ -2348,6 +2561,7 @@ function showPage(pageId) {
             return { top: this.tonalEventsOf(sT, tT), bottom: this.tonalEventsOf(sB, tB) };
           };
           const r = TonalEngine.generate2(opt);
+          if (r && !this.pairRunOK(sT, sB) && runRej++ < 10) continue;   // v.117 中級：接縫處連續超過 2 拍就整題重出（設定上排不開時，重出 10 次後接受）
           if (r) {
             this.questionSeq.top = sT; this.questionSeq.bottom = sB;
             this.questionPitch.top = r.top; this.questionPitch.bottom = r.bottom;
@@ -2362,20 +2576,40 @@ function showPage(pageId) {
     generateQuestion: function() {
       resetStaffScroll();
       this.qKey = null;
+      /* v.117 難易度：排不出來改用下一級（初級→中級→高級，狀態列註明），都不行才改無調性 */
+      const diffs = [1, 2, 3].filter(x => x >= (this.diff || 3));
       if (this.tonal && window.TonalEngine) {
-        this.usedLevel = this.effLevel(this.totalBeats);
-        if (this.genTonal(this.usedLevel, true)) return;
-        if (this.usedLevel > 1) { this.usedLevel = 1; if (this.genTonal(1, true)) return; }
-        /* 極少數節奏排不出終止：這一題不放連結線 */
-        if (this.genTonal(1, false)) { this.usedLevel = 1; this.questionTie = { top: Array(this.totalBeats).fill(false), bottom: Array(this.totalBeats).fill(false) }; return; }
+        for (const dd of diffs) {
+          this.usedDiff = dd;
+          this.usedLevel = this.effLevel(this.totalBeats);
+          const bud = dd < 3 ? 450 : 0;   // 初級、中級每一步的時間減半，排不出來再改下一級（同一級裡先退變化音、拿掉連結線）
+          if (this.genTonal(this.usedLevel, true, bud)) return;
+          if (this.usedLevel > 1) { this.usedLevel = 1; if (this.genTonal(1, true, bud)) return; }
+          /* 極少數節奏排不出終止：這一題不放連結線 */
+          if (this.genTonal(1, false, bud)) { this.usedLevel = 1; this.questionTie = { top: Array(this.totalBeats).fill(false), bottom: Array(this.totalBeats).fill(false) }; return; }
+        }
         console.warn('有調性出題失敗，改出無調性');
         this.qKey = null;
       }
-      this.genTies();
-      let tTrack = this.generateTrack(true, this.questionTie.top);
-      this.questionSeq.top = tTrack.seq; this.questionPitch.top = tTrack.pitch;
-      let bTrack = this.generateTrack(false, this.questionTie.bottom);
-      this.questionSeq.bottom = bTrack.seq; this.questionPitch.bottom = bTrack.pitch;
+      for (const dd of diffs.concat(diffs.includes(3) ? [] : [3])) {
+        this.usedDiff = dd;
+        for (let roll = 0; roll < (dd >= 3 ? 1 : 40); roll++) {
+          this.genTies();
+          if (dd >= 3) {
+            let tTrack = this.generateTrack(true, this.questionTie.top);
+            this.questionSeq.top = tTrack.seq; this.questionPitch.top = tTrack.pitch;
+            let bTrack = this.generateTrack(false, this.questionTie.bottom);
+            this.questionSeq.bottom = bTrack.seq; this.questionPitch.bottom = bTrack.pitch;
+            return;
+          }
+          const pr = this.genPair(), bTrack = this.generateTrack(false, this.questionTie.bottom, pr.bottom);
+          const tTrack = this.generateTrack(true, this.questionTie.top, pr.top, this.pairCheck(dd, bTrack.seq, this.questionTie.bottom, bTrack.pitch));
+          if (!tTrack) continue;
+          this.questionSeq.top = tTrack.seq; this.questionPitch.top = tTrack.pitch;
+          this.questionSeq.bottom = bTrack.seq; this.questionPitch.bottom = bTrack.pitch;
+          return;
+        }
+      }
     },
 
     /* ⌒ 按鈕：開關關閉時隱藏；只在「編輯節奏」分頁可用，作用於目前編輯的聲部。
@@ -2806,6 +3040,7 @@ function showPage(pageId) {
       this.mode = 'practice';
       this.meter = cfg.meter || '4/4'; this.meterType = cfg.meterType || 'simple';
       this.tonal = false; this.repeatOK = true;   // v.116：模擬測驗維持無調性、不受同音重複設定影響
+      this.diff = 3; this.usedDiff = 3;   // v.117：模擬測驗維持高級
       this.barsCount = cfg.bars || 2; this.bpm = cfg.bpm || 70;
       this.beatsPerBar = parseInt(this.meter.split('/')[0], 10);
       if(this.meterType === 'compound') this.beatsPerBar /= 3;
@@ -3090,8 +3325,9 @@ function showPage(pageId) {
               <button class="select-all-btn exp-mini tp-rev-export" title="導出正解">⬇️</button>
             </div>
           </div>
-          <div class="review-label">你的作答 (紅色為錯誤音符)：</div>
+          <div class="review-label">你的作答：</div>
           <div class="review-staff"><div id="tp-rev-user-${uid}"></div></div>
+          <div class="err-legend"><span><i class="lg-r"></i>橘色＝節奏錯</span><span><i class="lg-p"></i>紅色＝音高錯</span></div>
           <div class="review-label" style="margin-top:8px;">正確解答：</div>
           <div class="review-staff"><div id="tp-rev-correct-${uid}"></div></div>
         `;
@@ -3138,7 +3374,7 @@ function showPage(pageId) {
         const items = document.querySelectorAll('.pattern-item');
         if(this.selectedPatterns.size === order.length) { this.selectedPatterns.clear(); items.forEach(i => i.classList.remove('selected')); }
         else { order.forEach(id => this.selectedPatterns.add(id)); items.forEach(i => i.classList.add('selected')); }
-        document.getElementById('tp-enterBtn').disabled = this.selectedPatterns.size === 0;
+        this.refreshEnter();
       };
 
       document.querySelectorAll('#tp-tieSwitch .mode-btn').forEach(b => b.onclick = () => {
@@ -3157,6 +3393,7 @@ function showPage(pageId) {
       sw('tp-kmodeSwitch', d => { this.keyMode = d.kmode; });
       sw('tp-levelSwitch', d => { this.level = parseInt(d.level, 10) || 1; });
       sw('tp-repeatSwitch', d => { this.repeatOK = d.repeat !== 'off'; });
+      sw('tp-diffSwitch', d => { this.diff = parseInt(d.diff, 10) || 2; this.refreshGridOff(); });   // v.117 難易度
       document.getElementById('tp-barsSelect').addEventListener('change', () => this.syncLevelNote());
 
       document.getElementById('tp-enterBtn').onclick = () => {
@@ -3335,7 +3572,7 @@ function showPage(pageId) {
      出題、繪譜、音檔一律呼叫本頁原本的函式，這裡只負責把結果交給出題工具。 */
   /* v.116：加上有調性的設定與這一題的調（qKey→data.key）；舊快照沒有這些欄位＝無調性、可同音重複 */
   const MAKER_FIELDS = ['meter','meterType','barsCount','pickup8','beatsPerBar','totalBeats','bpm','tieEnabled','tieMin','tieMax','questionSeq','questionTie','questionPitch',
-                        'tonal','keyRange','keyMode','level','repeatOK','qKey','usedLevel'];
+                        'tonal','keyRange','keyMode','level','repeatOK','qKey','usedLevel','diff','usedDiff'];   // v.117 難易度（舊快照沒有＝高級）
   const makerCopy = o => JSON.parse(JSON.stringify(o));
   function makerData(m){
     const d = { seq: makerCopy(m.questionSeq), tie: makerCopy(m.questionTie), pitch: makerCopy(m.questionPitch),
@@ -3347,7 +3584,7 @@ function showPage(pageId) {
   function makerSnapshot(m){
     return { meter: m.meter, meterType: m.meterType, barsCount: m.barsCount, pickup8: m.pickup8 || 0, beatsPerBar: m.beatsPerBar,
              totalBeats: m.totalBeats, bpm: m.bpm, tieEnabled: m.tieEnabled, tieMin: m.tieMin, tieMax: m.tieMax, patterns: Array.from(m.selectedPatterns),
-             tonal: m.tonal, keyRange: m.keyRange, keyMode: m.keyMode, level: m.level, repeatOK: m.repeatOK };
+             tonal: m.tonal, keyRange: m.keyRange, keyMode: m.keyMode, level: m.level, repeatOK: m.repeatOK, diff: m.diff || 3 };
   }
   /* 有調性的題目，標題前面加調名，例如「G 大調 2/4拍 2小節」（傳 data 才有調） */
   function makerTitle(d){ return (d.key && window.TonalEngine ? TonalEngine.keyName(d.key) + ' ' : '') + d.meter + '拍 ' + (d.barsCount - (d.pickup8 ? 1 : 0)) + '小節' + (d.pickup8 ? ' 弱起' + pkLabel(d) : ''); }
@@ -3373,6 +3610,7 @@ function showPage(pageId) {
         m.pickup8 = snap.pickup8 || 0;   // v.116 弱起
         m.tonal = !!snap.tonal; m.keyRange = snap.keyRange || 'all'; m.keyMode = snap.keyMode || 'both';
         m.level = snap.level || 1; m.repeatOK = snap.repeatOK !== false;
+        m.diff = snap.diff || 3;   // v.117 難易度：舊快照＝高級
         m.questionSeq = { top: [], bottom: [] }; m.questionPitch = { top: [], bottom: [] }; m.questionTie = { top: [], bottom: [] };
         m.selectedPatterns = new Set(snap.patterns);
         m.generateQuestion();
@@ -3409,7 +3647,7 @@ function showPage(pageId) {
     const order = meterType === 'simple' ? SIMPLE_ORDER : COMPOUND_ORDER;
     const snap = { meter: meter, meterType: meterType, barsCount: bars, beatsPerBar: bpb,
                    totalBeats: bars * bpb, bpm: cfg.bpm || 70, tieEnabled: !!cfg.tie, tieMin: cfg.tieMin || 1, tieMax: cfg.tieMax || 2,
-                   patterns: order.filter(id => !isTwoBeat(id)) };
+                   patterns: order.filter(id => !isTwoBeat(id)), diff: 3 };   // v.117：內建模板＝高級
     return { snapshot: snap, title: makerTitle(snap) };
   };
 
