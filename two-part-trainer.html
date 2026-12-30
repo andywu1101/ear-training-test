@@ -2702,8 +2702,7 @@ function showPage(pageId) {
 
     refreshTieBtn: function() {
       const btn = document.getElementById('tp-tieBtn'); if(!btn) return;
-      if (!this.tieEnabled) { btn.style.display = 'none'; return; }
-      btn.style.display = '';
+      btn.style.display = '';   // v117.6：不管題目有沒有開連結線，作答都可以用連結線
       if (this.kbOn && this.kbOn() && this.activeTab === 'rhythm') { const ok = this.kbCanTie(); btn.disabled = !ok; btn.style.opacity = ok ? '1' : '0.35'; btn.textContent = '⌒ 連結線'; return; }   // v.117 鍵盤 2：連接游標前後兩顆音
       const p = this.activePart, i = this._tieSlotForActive(p);
       const ok = i >= 0 && canToggleTie(this.userSeq[p], this.userTie[p], i, this.beatsPerBar);
@@ -2713,9 +2712,9 @@ function showPage(pageId) {
     },
 
     toggleTie: function() {
-      if (this.kbOn && this.kbOn() && this.activeTab === 'rhythm') { if (this.tieEnabled) this.kbTie(); return; }   // v.117 鍵盤 2
+      if (this.kbOn && this.kbOn() && this.activeTab === 'rhythm') { this.kbTie(); return; }   // v.117 鍵盤 2（v117.6：不管題目有沒有開連結線）
       const p = this.activePart, i = this._tieSlotForActive(p);
-      if (!this.tieEnabled || i < 0) return;
+      if (i < 0) return;
       if (!canToggleTie(this.userSeq[p], this.userTie[p], i, this.beatsPerBar)) return;
       this.userTie[p][i] = !this.userTie[p][i];
       this.syncTiedPitches(p);
@@ -3266,8 +3265,11 @@ function showPage(pageId) {
       /* v.117（作者 2026-12-30）：初級、中級只顯示這題上方或低音可能出現的節奏型（照實際出題的難易度，含自動補的四分）；
          高級、音聽出考卷編輯譜例照原本 */
       const ud = this.usedDiff || 3, allow = (ud < 3 && !document.body.classList.contains('maker-editing')) ? (P => new Set(P.top.concat(P.bass)))(this.diffPools(ud)) : null;
+      const shown = new Set(order.filter(id => allow ? allow.has(id) : this.selectedPatterns.has(id)));
+      /* v117.6（作者 2026-12-30）：作答都可以用連結線，單拍子有二分、附點四分＋八分、八分＋附點四分時一定也顯示四分、兩個八分（用連結線寫的時候要用到） */
+      if (this.meterType === 'simple' && ['8', '6-2', '2-6'].some(x => shown.has(x))) { shown.add('4'); shown.add('2-2'); }
       order.forEach(id => {
-        if (allow ? !allow.has(id) : !this.selectedPatterns.has(id)) return;
+        if (!shown.has(id)) return;
         const btn = document.createElement('div'); btn.className = 'rhythm-btn';
         const svgDiv = document.createElement('div'); btn.appendChild(svgDiv);
         btn.dataset.pid = id;

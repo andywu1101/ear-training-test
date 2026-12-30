@@ -1924,9 +1924,12 @@ function showPage(pageId) {
       pad.classList.remove('kb2-pad');
       /* v.116.16（作者 2026-12-28）：全音符、附點二分（只有出考卷編輯時才被勾選）照排列規則放最前面 */
       const order = this.meterType === 'simple' ? ['16', '12'].concat(SIMPLE_ORDER) : COMPOUND_ORDER;
+      const shown = new Set(order.filter(id => this.selectedPatterns.has(id)));
+      /* v117.6（作者 2026-12-30）：作答都可以用連結線，單拍子有二分、附點四分＋八分、八分＋附點四分時一定也顯示四分、兩個八分（用連結線寫的時候要用到） */
+      if (this.meterType === 'simple' && ['8', '6-2', '2-6'].some(x => shown.has(x))) { shown.add('4'); shown.add('2-2'); }
 
       order.forEach(id => {
-        if (!this.selectedPatterns.has(id)) return;
+        if (!shown.has(id)) return;
         const btn = document.createElement('div'); btn.className = 'rhythm-btn';
         if(!this.hasPlayed || this.activeSlotIdx === -1) btn.style.opacity = '0.3';
         const svgDiv = document.createElement('div'); btn.appendChild(svgDiv);
@@ -2003,8 +2006,7 @@ function showPage(pageId) {
        選中最後一拍、小節最後一拍、空白拍、或連鎖會超過三個音時灰掉。 */
     refreshTieBtn: function() {
       const btn = document.getElementById('rhy-tieBtn'); if(!btn) return;
-      if (!this.tieEnabled) { btn.style.display = 'none'; return; }
-      btn.style.display = '';
+      btn.style.display = '';   // v117.6：不管題目有沒有開連結線，作答都可以用連結線
       if (this.kbOn && this.kbOn()) { const ok = this.kbCanTie(); btn.disabled = !ok; btn.style.opacity = ok ? '1' : '0.35'; btn.textContent = '⌒ 連結線'; return; }   // v.117 鍵盤 2：連接游標前後兩顆音
       const i = (this.activeSlotIdx >= 0) ? this.activeSlotIdx + spanOf(this.userSeq, this.activeSlotIdx) - 1 : -1;   // v.106.1
       const ok = this.hasPlayed && i >= 0 && canToggleTie(this.userSeq, this.userTie, i, this.beatsPerBar);
@@ -2014,9 +2016,9 @@ function showPage(pageId) {
     },
 
     toggleTie: function() {
-      if (this.kbOn && this.kbOn()) { if (this.tieEnabled) this.kbTie(); return; }   // v.117 鍵盤 2
+      if (this.kbOn && this.kbOn()) { this.kbTie(); return; }   // v.117 鍵盤 2（v117.6：不管題目有沒有開連結線）
       const i = (this.activeSlotIdx >= 0) ? this.activeSlotIdx + spanOf(this.userSeq, this.activeSlotIdx) - 1 : -1;   // v.106.1
-      if (!this.tieEnabled || !this.hasPlayed || i < 0) return;
+      if (!this.hasPlayed || i < 0) return;
       if (!canToggleTie(this.userSeq, this.userTie, i, this.beatsPerBar)) return;
       this.userTie[i] = !this.userTie[i];
       this.updateUI();
