@@ -23,6 +23,7 @@
 <script>window.Soundfont||document.write('<script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"><\/script>');</script>
 <script src="piano-engine.js"></script>
 <script src="settings-memory.js"></script>
+<script src="kb2.js"></script>
 <script src="audio-export.js"></script>
 <script src="sheet-export.js"></script>
 <script src="export-menu.js"></script>
@@ -355,6 +356,7 @@
     <div class="practice-bottom-scroll">
       <div id="rhy-keypadWrapper">
         <div class="keypad-hint">👇 點擊上方五線譜選擇位置，再點擊下方節奏填寫</div>
+        <div id="rhy-kbHost" style="display:flex;justify-content:flex-end;margin:0 0 10px;"></div>   <!-- v.117 鍵盤 1／鍵盤 2 開關 -->
         <div class="rhythm-keypad" id="rhy-keypad"></div>
       </div>
     </div>
@@ -1177,6 +1179,9 @@ function showPage(pageId) {
 
       let globalIdx = 0;
       let beatFirstNotes = [];
+      /* v.117 鍵盤 2：全曲的音（含未填的拍）依序放這裡，對得上 pieceMap 的編號；灰色空白在鍵盤 1 也照樣畫 */
+      const kbAll = [];
+      const kbPMr = (interactive && containerId === 'rhy-staff-svg' && window.rhyModule && rhyModule.kbOn && (rhyModule.kbOn() || rhyModule.kbGray('_').length)) ? rhyModule.kbPM('_') : null;
       /* v.98.9：起始音（A 或 E）只有雙音模式才用；單音模式一律畫在 A（第二間）。
          ⚠ 出題時不分模式都會隨機抽起始音，原本單音模式抽到 E 就整條畫在第一線（播放端一直是對的）。
            改在這裡判斷，錯題本裡已存的舊紀錄也會一起畫對。 */
@@ -1219,6 +1224,8 @@ function showPage(pageId) {
                            && seq[globalIdx - 1] && seq[globalIdx - 1] !== 'placeholder';
             const { notes, ties, beams, tuplet, pnotes } = getVexNotes(block, isWrong, pitchState, tiedIn);
             if (interactive) mkGrey(notes, globalIdx);
+            if (kbPMr) notes.forEach((n, k) => { const pi = kbPMr[kbAll.length + k]; if (pi && pi.gap) n.setStyle({ fillStyle: '#c9c9c9', strokeStyle: '#c9c9c9' }); });   // v.117 鍵盤 2：沒填的部分畫灰色
+            kbAll.push(...notes);
             allNotes.push(...notes); allBeams.push(...beams); allTies.push(...ties);
             if(tuplet) allTuplets.push(tuplet);
             firstNoteOfBeat = notes[0];
@@ -1228,7 +1235,7 @@ function showPage(pageId) {
             let ghost = new VF.StaveNote({keys:[currentK], duration: 'qr'});
             if(cfg.meterType==='compound') ghost.addDot(0);
             ghost.setStyle({fillStyle: '#e0e0e0', strokeStyle: '#e0e0e0'});
-            allNotes.push(ghost);
+            allNotes.push(ghost); kbAll.push(ghost);
             firstNoteOfBeat = ghost;
           }
           beatFirstNotes[globalIdx] = firstNoteOfBeat;
@@ -1279,8 +1286,10 @@ function showPage(pageId) {
         overlay.style.pointerEvents = 'none';
         container.appendChild(overlay);
 
+        const kbm = !!kbPMr && rhyModule.kbOn();   // v.117 鍵盤 2：拍子框只標出游標所在的那一拍（不能點），點選改成每顆音
         for(let i=0; i<beatFirstNotes.length; i++) {
           if (seq[i] === CONT) continue;   // v.106.1：兩拍節奏型只有一個點選框，涵蓋兩拍
+          if (kbm && i !== rhyModule.activeSlotIdx) continue;
           let firstNote = beatFirstNotes[i]; let nextNote = beatFirstNotes[i + spanOf(seq, i)];
           let stave = firstNote.getStave(); if(!stave) continue;
 
@@ -1308,9 +1317,12 @@ function showPage(pageId) {
           slot.onmouseover = () => { if(i !== rhyModule.activeSlotIdx && rhyModule.activeSlotIdx !== -1) slot.style.border = '1px dashed var(--accent-line)'; };
           slot.onmouseout = () => { if(i !== rhyModule.activeSlotIdx && rhyModule.activeSlotIdx !== -1) slot.style.border = '1px dashed transparent'; };
           slot.onclick = () => { rhyModule.activeSlotIdx = i; rhyModule.updateUI(); };
+          if (kbm) { slot.onclick = null; slot.onmouseover = slot.onmouseout = null; slot.style.pointerEvents = 'none'; slot.style.zIndex = '1'; }
 
           overlay.appendChild(slot);
         }
+        if (kbm) { const Uu = cfg.meterType === 'compound' ? 6 : 4;
+          KB2.overlay(overlay, kbAll.map((n, k) => ({ note: n, info: kbPMr[k] })).filter(o => o.info), rhyModule.kbCur('_'), Uu * cfg.barsCount * cfg.beatsPerBar, Uu, u => rhyModule.kbPick(u)); }
       }
 
       if (outerContainer && interactive && innerWrapper) {
@@ -1904,6 +1916,9 @@ function showPage(pageId) {
 
     renderKeypad: function() {
       const pad = document.getElementById('rhy-keypad'); pad.innerHTML = '';
+      this.kbNewQ(this.questionSeq);   // v.117 鍵盤 2：換題清掉灰色空白與游標
+      if (this.kbOn()) { this.kbBuildPad(); this.kbRefresh(); return; }
+      pad.classList.remove('kb2-pad');
       /* v.116.16（作者 2026-12-28）：全音符、附點二分（只有出考卷編輯時才被勾選）照排列規則放最前面 */
       const order = this.meterType === 'simple' ? ['16', '12'].concat(SIMPLE_ORDER) : COMPOUND_ORDER;
 
@@ -1919,6 +1934,7 @@ function showPage(pageId) {
           const i = this.activeSlotIdx, seq = this.userSeq, tie = this.userTie;
           /* v.106.1：一格一拍；兩拍節奏型一次填兩格（第二格寫 CONT）。 */
           if (!placeBlock(seq, tie, i, id, this.beatsPerBar)) return;   // v.116.13：兩拍、三拍、四拍節奏型一次填好幾格（後面寫 CONT）
+          this.kbClearBeats('_', i, i + spanOf(seq, i));   // v.117：這幾拍的灰色空白拿掉
           const nextSlot = i + spanOf(seq, i);
           this.activeSlotIdx = nextSlot < seq.length ? nextSlot : -1;
           this.updateUI();
@@ -1929,8 +1945,10 @@ function showPage(pageId) {
 
     updateUI: function() {
       while (this.activeSlotIdx > 0 && this.userSeq[this.activeSlotIdx] === CONT) this.activeSlotIdx--;   // v.106.1：游標不停在延續格
+      this.kbSeqChanged('_', this._kbSnap, this.userSeq); this._kbSnap = this.userSeq.slice();   // v.117 鍵盤 2：鍵盤 1 改過的拍拿掉灰色空白
       renderMainStaff('rhy-staff-svg', this.userSeq, true, null, this.lockedStartPitch, null, this.userTie, null);
       this.refreshTieBtn();
+      this.kbRefresh();
       // 提交鈕在播放後即可按；未填的格子會在提交時跳出提醒並計為錯誤
       document.getElementById('rhy-submitBtn').disabled = !this.hasPlayed;
       document.querySelectorAll('.rhythm-btn').forEach(b => {
@@ -1984,6 +2002,7 @@ function showPage(pageId) {
       const btn = document.getElementById('rhy-tieBtn'); if(!btn) return;
       if (!this.tieEnabled) { btn.style.display = 'none'; return; }
       btn.style.display = '';
+      if (this.kbOn && this.kbOn()) { const ok = this.kbCanTie(); btn.disabled = !ok; btn.style.opacity = ok ? '1' : '0.35'; btn.textContent = '⌒ 連結線'; return; }   // v.117 鍵盤 2：連接游標前後兩顆音
       const i = (this.activeSlotIdx >= 0) ? this.activeSlotIdx + spanOf(this.userSeq, this.activeSlotIdx) - 1 : -1;   // v.106.1
       const ok = this.hasPlayed && i >= 0 && canToggleTie(this.userSeq, this.userTie, i, this.beatsPerBar);
       btn.disabled = !ok;
@@ -1992,6 +2011,7 @@ function showPage(pageId) {
     },
 
     toggleTie: function() {
+      if (this.kbOn && this.kbOn()) { if (this.tieEnabled) this.kbTie(); return; }   // v.117 鍵盤 2
       const i = (this.activeSlotIdx >= 0) ? this.activeSlotIdx + spanOf(this.userSeq, this.activeSlotIdx) - 1 : -1;   // v.106.1
       if (!this.tieEnabled || !this.hasPlayed || i < 0) return;
       if (!canToggleTie(this.userSeq, this.userTie, i, this.beatsPerBar)) return;
@@ -2313,6 +2333,7 @@ function showPage(pageId) {
 
       document.getElementById('rhy-backspaceBtn').onclick = () => {
         if(!this.hasPlayed) return;
+        if (this.kbOn()) { this.kbBack(); return; }   // v.117 鍵盤 2：刪掉游標前面那一顆
         let t = this.activeSlotIdx;
         if (t === -1) {
           for (let i = this.userSeq.length - 1; i >= 0; i--) {
@@ -2338,10 +2359,11 @@ function showPage(pageId) {
       document.getElementById('rhy-submitBtn').onclick = (ev, confirmed) => {
         if(!this.hasPlayed) return;
         // 未填提醒：仍可提交，但跳出確認（未填計為錯誤）（v.98.8：改用自訂確認框，iPhone 的系統提示框會讓播放中的聲音跳針；確定後再呼叫一次本函式並帶 true）
-        let emptyCount = this.userSeq.filter(x => x === 'placeholder').length;
+        let emptyCount = this.userSeq.filter(x => x === 'placeholder').length + this.kbGrayBeats('_').filter(i => this.userSeq[i] !== 'placeholder').length;   // v.117：鍵盤 2 沒填滿的拍也算
         if(emptyCount > 0 && confirmed !== true){
           appConfirm(`還有 ${emptyCount} 拍未填寫。\n\n未填的部分會計為錯誤，確定要提交嗎？`, () => document.getElementById('rhy-submitBtn').onclick(null, true)); return;
         }
+        this.kbCommit('_'); this._kbSnap = this.userSeq.slice();   // v.117：沒填滿的拍整拍算沒填
         window.rhyStopAll();
         // 逐小節攤平時值比對：記譜寫法不同但時值相同一律算對
         const isCorrect = compareBars(this.userSeq, this.questionSeq, this.userTie, this.questionTie,
@@ -2645,6 +2667,22 @@ function showPage(pageId) {
   }
 
   window.rhyModule = rhyModule;
+  /* v.117 鍵盤 2 */
+  KB2.mixin(rhyModule, {
+    voice: () => '_',
+    get: () => ({ seq: rhyModule.userSeq, tie: rhyModule.userTie, pitch: [] }),
+    set: (v, seq, tie) => { rhyModule.userSeq = seq; rhyModule.userTie = tie; rhyModule._kbSnap = seq.slice(); },
+    info: () => ({ U: rhyModule.meterType === 'compound' ? 6 : 4, bpb: rhyModule.beatsPerBar, beats: rhyModule.userSeq.length, compound: rhyModule.meterType === 'compound',
+      ALL: ALL_BLOCKS, CONT: CONT, ORDER: rhyModule.meterType === 'compound' ? COMPOUND_ORDER : SIMPLE_ORDER, multiOK: multiOK, defPitch: () => null }),
+    padEl: () => document.getElementById('rhy-keypad'),
+    toggleHost: () => document.getElementById('rhy-kbHost'),
+    rhythmTab: () => true,
+    slot: (v, i) => { rhyModule.activeSlotIdx = i; },
+    update: () => rhyModule.updateUI(),
+    enabled: () => !MAKER_MODE,
+    hasPlayed: () => !!rhyModule.hasPlayed,
+    storeKey: 'earTrainer.kbMode', tipKey: 'earTrainer.kb2tip'
+  });
   rhyModule.initSettings(); rhyModule.setupEvents(); rhyModule.syncTieSwitch(); rhyModule.refreshReviewCount(); loadPiano();
   if(MAKER_MODE) makerSetup();   // 出題模式（v106.2）
   if(bootPaperReview(rhyModule)){ /* 考卷回顧 */ }

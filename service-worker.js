@@ -7,6 +7,7 @@ const APP_SHELL = [
   './exam.html',
   './exam-common.js',
   './settings-memory.js', './tonal-engine.js',   // v.116
+  './kb2.js',   // v.117 鍵盤 2
   './chord-trainer.html',
   './interval-trainer.html',
   './rhythm-trainer.html',
