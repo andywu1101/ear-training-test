@@ -523,7 +523,7 @@
      版本標題用工具版號（v1～v7 是上線前的內部版本，從 v8 正式登場開始；v10 涵蓋 App v.110～v.115）。
      按「出題工具 vN」打開；版本更新後第一次進入會自動跳出一次（記在 earTrainer.maker.logSeen）。
      新增：在最下面加一筆，並把 MAKER_LOG_VER 與 index.html 兩處「出題工具 vN」一起改。 */
-  var MAKER_LOG_VER = 'v11';
+  var MAKER_LOG_VER = 'v12';
   var MAKER_LOG = [
     { v: 'v8', items: [
       '全新登場！贊助者專屬工具「音聽出考卷」：音程、和絃、節奏、單旋律、兩聲部、找錯音、音堆、四部和聲一鍵出考卷',
@@ -550,6 +550,12 @@
       '新增弱起拍',
       '考卷最佳化排版功能',
       '新增更新日誌與使用教學'
+    ] },
+    { v: 'v12', items: [
+      '新增全新的節奏輸入法，可輸入音符與休止符，隨時與原版切換使用',
+      '兩聲部新增難易度',
+      '手機版編輯譜例版面最佳化',
+      '電腦版浮動鍵盤預設加高'
     ] }
   ];
   function showMakerLog() {
@@ -569,12 +575,12 @@
   var HELP = [
     [['快速開始', ['左邊選題型、調好設定，按「➕ 出題」，看完預覽卡片按「加入考卷」', '勾選「出題後直接加入」可跳過預覽卡片']],
      ['題目列表', ['拖 ≡ 調整小題順序（同一大題內）', '大題標題的 ≡ 或 ▲▼ 移動整個大題', '大題、小題名稱可直接修改，並可填配分', '🔄 重抽、🗑 刪除']]],
-    [['編輯譜例與空白題目', ['節奏、單旋律、兩聲部可按「✎ 編輯譜例」修改，或用「📝 空白題目」自己打譜', '先在「1. 編輯節奏」填節奏，再到「2. 編輯音高」改音高', '電腦鍵盤：← → 選音、↑ ↓ 半音、C～B 輸入音名、Ctrl／⌘＋↑ ↓ 換八度', '浮動鍵盤可拖曳、調整大小', '節奏填滿就能完成；「↺ 復原」回到剛出題的樣子']],
+    [['編輯譜例與空白題目', ['節奏、單旋律、兩聲部可按「✎ 編輯譜例」修改，或用「📝 空白題目」自己打譜', '先在「1. 編輯節奏」填節奏，再到「2. 編輯音高」改音高', '節奏可切換原版鍵盤或全新的節奏輸入法', '電腦鍵盤：← → 選音、↑ ↓ 半音、C～B 輸入音名、Ctrl／⌘＋↑ ↓ 換八度', '浮動鍵盤可拖曳、調整大小', '節奏填滿就能完成；「↺ 復原」回到剛出題的樣子']],
      ['填空與首音提示', ['「▦ 填空設定」逐拍選擇給學生看、要學生填的部分', '「首音提示」把第一個音以虛線符頭印在作答卷上', '「考題預覽」先看作答卷的樣子']]],
     [['分頁與排版', ['「標準／濃縮／更緊」調整整份的大小與間距', '拖動換頁線改換頁位置；「＋ 在這裡換頁」新增換頁；「↺ 復原」回到自動', '預覽時每頁上方的「− ＋ ↺」微調這頁的間距', '放不下時會提示還差幾 mm']],
      ['預覽與匯出', ['「預覽作答卷／預覽解答」切換，可縮放', '「📤 匯出」：PDF、列印、mp3、譜例影片、考卷檔；檔名用考卷標題']]],
     [['模板與我的考卷', ['「📋 套用模板」：考大學檔、考高中檔，或自訂模板', '「📁 我的考卷」：存檔、另存新考卷、複製、改名、匯入／匯出檔案']],
-     ['其他', ['每題可選擇音色', '「喇叭喚醒」（小耳朵）避免藍牙喇叭待機，吃掉題目開頭', '點「出題工具 v11」查看更新日誌']]]
+     ['其他', ['每題可選擇音色', '「喇叭喚醒」（小耳朵）避免藍牙喇叭待機，吃掉題目開頭', '點「出題工具 v12」查看更新日誌']]]
   ];
   var helpAt = 0;
   function helpShow(i) {
@@ -665,7 +671,7 @@
   }
   function kwBoxLoad() { try { return JSON.parse(localStorage.getItem(KEYS_BOX) || 'null'); } catch (e) { return null; } }
   function kwPlace(w) {
-    var b = kwBoxLoad(), el = kw.el, W = (b && b.w) || 560, H = (b && b.h) || 330;
+    var b = kwBoxLoad(), el = kw.el, W = (b && b.w) || 560, H = (b && b.h) || 500;   // v12：預設加高（鍵盤 2 的休止符兩排不被切到）
     var x, y;
     if (b && b.x != null) { x = b.x; y = b.y; }
     else {   // 第一次：放在左邊出題區的右下角
@@ -703,6 +709,21 @@
       (o.act ? acts : kw.root).appendChild(c);
     });
     kw.host.scrollTop = scroll;
+    kwGrow();
+  }
+  /* v12：切到鍵盤 2 時，視窗矮到切掉按鈕就自動長高一次（不超出畫面；這次編輯只長一次，之後使用者自己調整的大小照舊） */
+  function kwGrow() {   // 等練習頁的鍵盤排好（鍵盤 1 的單顆列藏起來）再量
+    if (kw.growT || kw.grown) return;
+    kw.growT = setTimeout(function () { kw.growT = null; kwGrowNow(); }, 300);
+  }
+  function kwGrowNow() {
+    var el = kw.el; if (!el || !kw.w || kw.grown || el.classList.contains('min') || !kw.root.querySelector('.kb2-pad')) return;
+    kw.grown = true;
+    var need = kw.host.scrollHeight - kw.host.clientHeight; if (need <= 2) return;
+    var r = el.getBoundingClientRect(), H = Math.min(window.innerHeight - 8, r.height + need + 12);
+    var y = Math.max(4, Math.min(r.top, window.innerHeight - H - 4));
+    el.style.height = H + 'px'; el.style.top = y + 'px';
+    kwSave();
   }
   function kwSchedule() { if (kw.t) return; kw.t = setTimeout(function () { kw.t = null; kwRender(); }, 25); }
   window.__makerKeys = {
@@ -721,6 +742,7 @@
       kw.obs = new MutationObserver(kwSchedule);
       kw.srcs.forEach(function (o) { kw.obs.observe(o.src, { subtree: true, childList: true, attributes: true, characterData: true }); });
       kwPlace(w);
+      kw.grown = false;
       kw.el.style.display = 'flex';
       kwRender();
     },

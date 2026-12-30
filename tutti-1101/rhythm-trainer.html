@@ -1180,7 +1180,7 @@ function showPage(pageId) {
       let globalIdx = 0;
       let beatFirstNotes = [];
       /* v.117 鍵盤 2：全曲的音（含未填的拍）依序放這裡，對得上 pieceMap 的編號；灰色空白在鍵盤 1 也照樣畫 */
-      const kbAll = [];
+      const kbAll = [], kbRestN = [];   // v117.5 出考卷鍵盤 2：休止符另外收（也能點）
       const kbPMr = (interactive && containerId === 'rhy-staff-svg' && window.rhyModule && rhyModule.kbOn && (rhyModule.kbOn() || rhyModule.kbGray('_').length)) ? rhyModule.kbPM('_') : null;
       /* v.98.9：起始音（A 或 E）只有雙音模式才用；單音模式一律畫在 A（第二間）。
          ⚠ 出題時不分模式都會隨機抽起始音，原本單音模式抽到 E 就整條畫在第一線（播放端一直是對的）。
@@ -1224,8 +1224,9 @@ function showPage(pageId) {
                            && seq[globalIdx - 1] && seq[globalIdx - 1] !== 'placeholder';
             const { notes, ties, beams, tuplet, pnotes } = getVexNotes(block, isWrong, pitchState, tiedIn);
             if (interactive) mkGrey(notes, globalIdx);
-            if (kbPMr) notes.forEach((n, k) => { const pi = kbPMr[kbAll.length + k]; if (pi && pi.gap) n.setStyle({ fillStyle: '#c9c9c9', strokeStyle: '#c9c9c9' }); });   // v.117 鍵盤 2：沒填的部分畫灰色
-            kbAll.push(...notes);
+            if (kbPMr) (pnotes || notes).forEach((n, k) => { const pi = kbPMr[kbAll.length + k]; if (pi && pi.gap) n.setStyle({ fillStyle: '#c9c9c9', strokeStyle: '#c9c9c9' }); });   // v.117 鍵盤 2：沒填的部分畫灰色
+            if (pnotes) notes.forEach(n => { if (pnotes.indexOf(n) < 0) kbRestN.push(n); });
+            kbAll.push(...(pnotes || notes));
             allNotes.push(...notes); allBeams.push(...beams); allTies.push(...ties);
             if(tuplet) allTuplets.push(tuplet);
             firstNoteOfBeat = notes[0];
@@ -1322,7 +1323,9 @@ function showPage(pageId) {
           overlay.appendChild(slot);
         }
         if (kbm) { const Uu = cfg.meterType === 'compound' ? 6 : 4;
-          KB2.overlay(overlay, kbAll.map((n, k) => ({ note: n, info: kbPMr[k] })).filter(o => o.info), rhyModule.kbCur('_'), Uu * cfg.barsCount * cfg.beatsPerBar, Uu, u => rhyModule.kbPick(u)); }
+          const rl = KB2.restList(rhyModule.userSeq, rhyModule.userTie, rhyModule.kbInfo());
+          const ol = kbAll.map((n, k) => ({ note: n, info: kbPMr[k] })).filter(o => o.info).concat(kbRestN.map((n, k) => ({ note: n, info: rl[k] })).filter(o => o.info)).sort((a, b) => a.info.s - b.info.s);
+          KB2.overlay(overlay, ol, rhyModule.kbCur('_'), Uu * cfg.barsCount * cfg.beatsPerBar, Uu, u => rhyModule.kbPick(u)); }
       }
 
       if (outerContainer && interactive && innerWrapper) {
@@ -2518,6 +2521,7 @@ function showPage(pageId) {
     const m = rhyModule, barOf = i => Math.floor(i / m.beatsPerBar) + 1;
     if (mkPartOK()) return '第 ' + barOf(mkPart.slot) + ' 小節的節奏還沒填完';
     for(let i = 0; i < m.userSeq.length; i++) if(m.userSeq[i] === 'placeholder') return '第 ' + barOf(i) + ' 小節的節奏還沒填完';
+    { const gb = m.kbGrayBeats('_'); if (gb.length) return '第 ' + barOf(gb[0]) + ' 小節的節奏還沒填完'; }   // v117.5 鍵盤 2 的灰色空白
     return null;
   }
   /* ===== v.116 出考卷編輯：播放（作者 2026-12-27）=====
@@ -2544,7 +2548,7 @@ function showPage(pageId) {
   window.__mkSyncPlay = function(){
     const a = document.getElementById('mkPlayAll'), b = document.getElementById('mkPlayFrom'); if(!a) return;
     const on = rhyModule.isPlaying;
-    a.textContent = on ? '■ 停止' : '▶ 播放'; b.textContent = on ? '■ 停止' : '▶ 從選中的拍';
+    a.textContent = on ? '■ 停止' : '▶ 播放'; b.innerHTML = on ? '■ 停止' : '▶ <span class="mk-ld">從選中的拍</span><span class="mk-lm">選中</span>';   // v117.5 手機版短字
     a.disabled = b.disabled = !pianoInst;
   };
   /* v.116 出考卷：小節數 1～64（數字欄＋▼▲）。原本的選單留著、藏起來（其他程式照樣讀它的值），補上 5～64 的選項；
@@ -2632,7 +2636,7 @@ function showPage(pageId) {
     pad.parentNode.insertBefore(row, pad);
     if (!pad.__mkCap){ pad.__mkCap = true; pad.addEventListener('click', () => { mkPart = null; }, true); }
     const bk = document.getElementById('rhy-backspaceBtn');
-    if (bk && !bk.__mkWrap){ bk.__mkWrap = true; const orig = bk.onclick; bk.onclick = function(e){ if (mkPartBack()) return; return orig && orig.call(this, e); }; }
+    if (bk && !bk.__mkWrap){ bk.__mkWrap = true; const orig = bk.onclick; bk.onclick = function(e){ if (rhyModule.kbOn()) return orig && orig.call(this, e); if (mkPartBack()) return; return orig && orig.call(this, e); }; }
   }
   /* 空白題目：調號選單（無調號或 24 個大小調）＋按鈕，放在「出題」下面 */
   function mkBlankInit(){
@@ -2670,20 +2674,25 @@ function showPage(pageId) {
 
   window.rhyModule = rhyModule;
   /* v.117 鍵盤 2 */
+  rhyModule.kbInfo = () => ({ U: rhyModule.meterType === 'compound' ? 6 : 4, bpb: rhyModule.beatsPerBar, beats: rhyModule.userSeq.length, compound: rhyModule.meterType === 'compound',
+      ALL: ALL_BLOCKS, CONT: CONT, ORDER: rhyModule.meterType === 'compound' ? COMPOUND_ORDER : SIMPLE_ORDER, multiOK: multiOK, rests: MAKER_MODE, defPitch: () => null });
   KB2.mixin(rhyModule, {
     voice: () => '_',
     get: () => ({ seq: rhyModule.userSeq, tie: rhyModule.userTie, pitch: [] }),
     set: (v, seq, tie) => { rhyModule.userSeq = seq; rhyModule.userTie = tie; rhyModule._kbSnap = seq.slice(); },
-    info: () => ({ U: rhyModule.meterType === 'compound' ? 6 : 4, bpb: rhyModule.beatsPerBar, beats: rhyModule.userSeq.length, compound: rhyModule.meterType === 'compound',
-      ALL: ALL_BLOCKS, CONT: CONT, ORDER: rhyModule.meterType === 'compound' ? COMPOUND_ORDER : SIMPLE_ORDER, multiOK: multiOK, defPitch: () => null }),
+    info: () => rhyModule.kbInfo(),
     padEl: () => document.getElementById('rhy-keypad'),
     toggleHost: () => document.getElementById('rhy-kbHost'),
     rhythmTab: () => true,
     slot: (v, i) => { rhyModule.activeSlotIdx = i; },
     update: () => rhyModule.updateUI(),
-    enabled: () => !MAKER_MODE,
+    enabled: () => !MAKER_MODE || !!mkEdit,   // v117.5：出考卷編輯譜例、空白題目也可以用
     hasPlayed: () => !!rhyModule.hasPlayed,
-    storeKey: 'earTrainer.kbMode', tipKey: 'earTrainer.kb2tip'
+    storeKey: MAKER_MODE ? 'earTrainer.maker.kbMode' : 'earTrainer.kbMode', tipKey: MAKER_MODE ? 'earTrainer.maker.kb2tip' : 'earTrainer.kb2tip',
+    tipText: MAKER_MODE ? '新功能：鍵盤 2，直接點時值輸入音符與休止符，可以跳著填，試試看！' : '',
+    maker: () => !!mkEdit,
+    acts: a => document.getElementById(a === 'tie' ? 'rhy-tieBtn' : 'rhy-backspaceBtn'),
+    msg: t => { const g = MAKER_MODE && document.getElementById('mkEditMsg'); if (g && (t || /記不出來/.test(g.textContent))) g.textContent = t; }
   });
   rhyModule.initSettings(); rhyModule.setupEvents(); rhyModule.syncTieSwitch(); rhyModule.refreshReviewCount(); loadPiano();
   if(MAKER_MODE) makerSetup();   // 出題模式（v106.2）

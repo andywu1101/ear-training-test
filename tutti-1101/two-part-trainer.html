@@ -1454,6 +1454,7 @@ function showPage(pageId) {
       const kbOnNow = interactive && containerId === 'tp-staff-svg' && window.tpModule && tpModule.kbOn && tpModule.kbOn();
       const kbPMx = (interactive && containerId === 'tp-staff-svg' && window.tpModule && tpModule.kbPM)
         ? { top: (kbOnNow || tpModule.kbGray('top').length) ? tpModule.kbPM('top') : null, bottom: (kbOnNow || tpModule.kbGray('bottom').length) ? tpModule.kbPM('bottom') : null } : { top: null, bottom: null };
+      const kbRestN = { top: [], bottom: [] };   // v117.5 出考卷鍵盤 2：休止符也能點
 
       for(let b = 0; b < cfg.barsCount; b++) {
         const isFirst = (b % perLine === 0); const sWidth = (isFirst ? 60 + keyW : 0) + barWidth * bw[b];
@@ -1530,6 +1531,7 @@ function showPage(pageId) {
                     const { notes, ties, beams, tuplet, noteCount, pnotes } = getVexNotes(block, isWrongArr, pArray, gNote, clef, hlNoteIdx, mAcc);
                     if (interactive) mkGrey(notes, gBeat, isTop ? 'top' : 'bottom');
                     if (kbPMx[part]) (pnotes || notes).forEach((n, k) => { const pi = kbPMx[part][gNote + k]; if (pi && pi.gap) n.setStyle({ fillStyle: '#c9c9c9', strokeStyle: '#c9c9c9' }); });   // v.117 鍵盤 2：沒填的部分畫灰色
+                    if (kbPMx[part] && pnotes) notes.forEach(n => { if (pnotes.indexOf(n) < 0) kbRestN[part].push(n); });
                     bNotes.push(...notes); bBeams.push(...beams); bTies.push(...ties); if(tuplet) bTuplets.push(tuplet);
                     const pn = pnotes || notes;   // v.116.15：連結線、音高只對音符（不含休止符）
                     barBeatNotes[gBeat] = pn;
@@ -1672,7 +1674,9 @@ function showPage(pageId) {
             const Uu = cfg.meterType === 'compound' ? 6 : 4, tot = Uu * cfg.barsCount * cfg.beatsPerBar;
             [['top', noteTops], ['bottom', noteBots]].forEach(([pt, arr]) => {
               const pm = kbPMx[pt]; if (!pm) return;
-              KB2.overlay(overlay, arr.map((n, k) => ({ note: n, info: pm[k] })).filter(o => o.info), pt === activePart ? tpModule.kbCur(pt) : -1, pt === activePart ? tot : -1, Uu,
+              const rl = KB2.restList(tpModule.userSeq[pt], tpModule.userTie[pt], tpModule.kbInfo());
+              const ol = arr.map((n, k) => ({ note: n, info: pm[k] })).filter(o => o.info).concat(kbRestN[pt].map((n, k) => ({ note: n, info: rl[k] })).filter(o => o.info)).sort((a, b) => a.info.s - b.info.s);
+              KB2.overlay(overlay, ol, pt === activePart ? tpModule.kbCur(pt) : -1, pt === activePart ? tot : -1, Uu,
                 u => { tpModule.activePart = pt; tpModule.kbPick(u); });
             });
           } }
@@ -3810,6 +3814,7 @@ function showPage(pageId) {
     for(const p of ['top', 'bottom']){
       const sq = m.userSeq[p];
       for(let i = 0; i < sq.length; i++) if(sq[i] === 'placeholder') return NAME[p] + '聲部第 ' + barOf(i) + ' 小節的節奏還沒填完';
+      { const gb = m.kbGrayBeats(p); if (gb.length) return NAME[p] + '聲部第 ' + barOf(gb[0]) + ' 小節的節奏還沒填完'; }   // v117.5 鍵盤 2 的灰色空白
       m.rebuildUserPitchArray(p);   // v.116.23（作者 2026-12-29）：不檢查音高——沒動過的音就是它顯示的音（高音 A4、低音 C3）
     }
     return null;
@@ -3935,7 +3940,7 @@ function showPage(pageId) {
   window.__mkSyncPlay = function(){
     const a = document.getElementById('mkPlayAll'), b = document.getElementById('mkPlayFrom'); if(!a) return;
     const on = tpModule.isPlaying;
-    a.textContent = on ? '■ 停止' : '▶ 播放'; b.textContent = on ? '■ 停止' : '▶ 從選中的音';
+    a.textContent = on ? '■ 停止' : '▶ 播放'; b.innerHTML = on ? '■ 停止' : '▶ <span class="mk-ld">從選中的音</span><span class="mk-lm">選中</span>';   // v117.5 手機版短字
     a.disabled = b.disabled = !pianoInst;
   };
   /* v.116 出考卷：小節數 1～64（數字欄＋▼▲）。原本的選單留著、藏起來（其他程式照樣讀它的值），補上 5～64 的選項；
@@ -4056,7 +4061,7 @@ function showPage(pageId) {
     pad.parentNode.insertBefore(row, pad);
     if (!pad.__mkCap){ pad.__mkCap = true; pad.addEventListener('click', e => {
       const part = tpModule.activePart, i = (p => tpModule.activeSlotIdx[p])(part), cur = (i != null && i >= 0) ? ALL_BLOCKS[(p => tpModule.userSeq[p])(part)[i]] : null;
-      if (mkEdit && tpModule.activeTab === 'rhythm' && cur && (cur.partial || cur.isVoid)) {   // 弱起的不完整拍不能放整拍的節奏型
+      if (mkEdit && tpModule.activeTab === 'rhythm' && cur && (cur.partial || cur.isVoid) && !tpModule.kbOn()) {   // 弱起的不完整拍不能放整拍的節奏型
         e.stopPropagation(); e.preventDefault();
         const msg = document.getElementById('mkEditMsg'); if (msg) msg.textContent = '這一拍是弱起或最後一小節的不完整拍，請用上面的「單顆輸入」';
         return;
@@ -4064,7 +4069,7 @@ function showPage(pageId) {
       const msg = document.getElementById('mkEditMsg'); if (msg && /不完整拍/.test(msg.textContent)) msg.textContent = '';
       mkPart = null; }, true); }
     const bk = document.getElementById('tp-backspaceBtn');
-    if (bk && !bk.__mkWrap){ bk.__mkWrap = true; const orig = bk.onclick; bk.onclick = function(e){ if (mkPartBack()) return; if (mkPartialClear()) return; if (mkPartialPrev()) return; return orig && orig.call(this, e); }; }
+    if (bk && !bk.__mkWrap){ bk.__mkWrap = true; const orig = bk.onclick; bk.onclick = function(e){ if (tpModule.kbOn()) return orig && orig.call(this, e); if (mkPartBack()) return; if (mkPartialClear()) return; if (mkPartialPrev()) return; return orig && orig.call(this, e); }; }
   }
 
   /* v.116 出考卷：弱起選單（單旋律、兩聲部；放在小節數旁邊）。值＝弱起有幾個八分音符（0＝無），範圍到一小節少一個八分音符；
@@ -4130,23 +4135,28 @@ function showPage(pageId) {
 
   window.tpModule = tpModule;
   /* v.117 鍵盤 2（上下聲部各自有游標與灰色空白） */
+  tpModule.kbInfo = () => ({ U: tpModule.meterType === 'compound' ? 6 : 4, bpb: tpModule.beatsPerBar, beats: tpModule.userSeq.top.length, compound: tpModule.meterType === 'compound',
+      ALL: ALL_BLOCKS, CONT: CONT, ORDER: tpModule.meterType === 'compound' ? COMPOUND_ORDER : SIMPLE_ORDER, multiOK: multiOK, rests: MAKER_MODE,
+      defPitch: () => tpModule.activePart === 'top' ? { step: 'A', oct: 4, acc: 'n', entered: false } : { step: 'C', oct: 3, acc: 'n', entered: false } });
   KB2.mixin(tpModule, {
     voice: () => tpModule.activePart,
     get: v => ({ seq: tpModule.userSeq[v], tie: tpModule.userTie[v], pitch: tpModule.userPitch[v] }),
     set: (v, seq, tie, pitch) => { tpModule.userSeq[v] = seq; tpModule.userTie[v] = tie;
       if (pitch) { tpModule.userPitch[v] = pitch; if (!tpModule._pitchSeqSnapshot) tpModule._pitchSeqSnapshot = { top: null, bottom: null }; tpModule._pitchSeqSnapshot[v] = seq.slice(); }
       else tpModule.rebuildUserPitchArray(v); },
-    info: () => ({ U: tpModule.meterType === 'compound' ? 6 : 4, bpb: tpModule.beatsPerBar, beats: tpModule.userSeq.top.length, compound: tpModule.meterType === 'compound',
-      ALL: ALL_BLOCKS, CONT: CONT, ORDER: tpModule.meterType === 'compound' ? COMPOUND_ORDER : SIMPLE_ORDER, multiOK: multiOK,
-      defPitch: () => tpModule.activePart === 'top' ? { step: 'A', oct: 4, acc: 'n', entered: false } : { step: 'C', oct: 3, acc: 'n', entered: false } }),
+    info: () => tpModule.kbInfo(),
     padEl: () => document.getElementById('tp-keypad'),
     toggleHost: () => document.querySelector('#pageTpPractice .editor-tabs-container') || document.querySelector('.editor-tabs-container'),
     rhythmTab: () => tpModule.activeTab === 'rhythm',
     slot: (v, i) => { tpModule.activeSlotIdx[v] = i; },
     update: () => tpModule.updateUI(),
-    enabled: () => !MAKER_MODE,
+    enabled: () => !MAKER_MODE || !!mkEdit,   // v117.5：出考卷編輯譜例、空白題目也可以用
     hasPlayed: () => !!tpModule.hasPlayed,
-    storeKey: 'earTrainer.kbMode', tipKey: 'earTrainer.kb2tip'
+    storeKey: MAKER_MODE ? 'earTrainer.maker.kbMode' : 'earTrainer.kbMode', tipKey: MAKER_MODE ? 'earTrainer.maker.kb2tip' : 'earTrainer.kb2tip',
+    tipText: MAKER_MODE ? '新功能：鍵盤 2，直接點時值輸入音符與休止符，可以跳著填，試試看！' : '',
+    maker: () => !!mkEdit,
+    acts: a => document.getElementById(a === 'tie' ? 'tp-tieBtn' : 'tp-backspaceBtn'),
+    msg: t => { const g = MAKER_MODE && document.getElementById('mkEditMsg'); if (g && (t || /記不出來/.test(g.textContent))) g.textContent = t; }
   });
   tpModule.initSettings(); tpModule.setupEvents(); tpModule.syncTieSwitch(); tpModule.refreshReviewCount(); loadPiano();
   if(MAKER_MODE) makerSetup();   // 出題模式（v106.5）
