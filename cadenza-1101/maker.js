@@ -558,7 +558,7 @@
       '電腦版浮動鍵盤預設加高'
     ] },
     { v: 'v13', items: [
-      '新增弦樂音色：四部和聲、聖詠和聲可選弦樂合奏、弦樂四重奏；單旋律、兩聲部、音高辨認可選小提琴／大提琴'
+      '新增弦樂音色：四部和聲、聖詠和聲可選弦樂合奏、弦樂四重奏；單旋律、兩聲部、音高辨認新增小提琴、大提琴，高音譜號與低音譜號可各自選擇樂器'
     ] }
   ];
   function showMakerLog() {
@@ -772,6 +772,11 @@
       a.play().catch(function () {});
     } catch (e) { $('cardMsg').textContent = '聲音產生失敗：' + e.message; $('cardMsg').className = 'msg err'; }
   };
+  /* v118.1：旋律類音色 → [高音譜樂器, 低音譜樂器]；舊考卷的 winds、strings 自動對應 */
+  function clefParts(v) {
+    if (v === 'winds') v = 'flute+bassoon'; else if (v === 'strings') v = 'violin+cello';
+    var a = String(v || 'piano').split('+'); return [a[0] || 'piano', a[1] || 'piano'];
+  }
   function wavBlob(buf) {
     var ch = Math.min(2, buf.numberOfChannels), n = buf.length, sr = buf.sampleRate;
     var dv = new DataView(new ArrayBuffer(44 + n * ch * 2));
@@ -966,8 +971,14 @@
         }
         /* v110.1：單旋律、兩聲部、找錯音的音色（每一題自己記；沒有記的舊題目＝鋼琴）。只影響播放與 mp3，譜例不變；存模板時一起記住 */
         /* v111：四部和聲、聖詠和聲的音色（鋼琴／管風琴），做法相同 */
-        var TIMBRES = (it.type === 'melody' || it.type === 'twopart' || it.type === 'pitcherr') ? [['piano', '鋼琴'], ['winds', '長笛／低音管', '管樂器'], ['strings', '小提琴／大提琴', '弦樂器']]
-                    : (it.type === 'fourpart' || it.type === 'chorale') ? [['piano', '鋼琴'], ['organ', '管風琴'], ['strsec', '弦樂合奏', '弦樂器'], ['strsolo', '弦樂四重奏', '弦樂器']] : null;   // 第三欄＝分類（v118）
+        /* v118.1：旋律類依譜號選（兩聲部兩顆，高、低音譜號各自選）；音色寫法同 piano-engine.js 的 clefTimbre（高音譜樂器+低音譜樂器）。第三欄＝分類；之後新增樂器加在這裡 */
+        var CLEF_T = { treble: [['piano', '鋼琴'], ['flute', '長笛', '管樂器'], ['violin', '小提琴', '弦樂器']], bass: [['piano', '鋼琴'], ['bassoon', '低音管', '管樂器'], ['cello', '大提琴', '弦樂器']] };
+        var HARM_T = [['piano', '鋼琴'], ['organ', '管風琴'], ['strsec', '弦樂合奏', '弦樂器'], ['strsolo', '弦樂四重奏', '弦樂器']];
+        /* v118.2：譜號圖（VexFlow 的譜號字形，不靠手機字型） */
+        var CLEF_SVG = { treble: '<svg style="margin-left:3px" viewBox="4.50 30.43 25.48 65.09" width="9.4" height="24" aria-hidden="true"><path fill="currentColor" d="M5 71M18.28 80.2C19.12 80.2,20.08 80.12,20.81 79.97C21.19 79.9,21.27 79.87,21.35 80.3C21.78 82.76,22.34 85.93,22.34 87.65C22.34 93.05,18.69 93.71,16.53 93.71C14.55 93.71,13.62 93.13,13.62 92.64C13.62 92.39,13.95 92.29,14.78 92.01C15.92 91.68,17.22 90.72,17.22 88.59C17.22 86.59,15.95 84.86,13.72 84.86C11.29 84.86,9.82 86.81,9.82 89.07C9.82 91.43,11.23 95.03,16.76 95.03C19.19 95.03,23.93 93.91,23.93 87.73C23.93 85.62,23.27 82.18,22.89 79.9C22.82 79.46,22.84 79.52,23.35 79.29C27.05 77.82,29.48 74.73,29.48 70.59C29.48 65.93,26.06 61.8,20.69 61.8C19.75 61.8,19.75 61.8,19.62 61.14L18.71 55.84C18.66 55.41,18.71 55.39,18.94 55.16C22.89 51.49,25.88 46.85,25.88 41.25C25.88 38.08,25 34.94,23.5 32.76C22.94 31.94,22.01 30.93,21.6 30.93C21.09 30.93,19.95 31.87,19.24 32.68C16.53 35.67,15.64 40.23,15.64 44.03C15.64 46.14,15.92 48.52,16.18 50.02C16.25 50.45,16.28 50.52,15.85 50.9C10.58 55.24,5 60.46,5 67.83C5 74.17,9.33 80.2,18.28 80.2M7.91 70.27C7.91 68.11,8.29 65.22,11.31 61.8C13.52 59.37,15.19 58,16.89 56.63C17.27 56.33,17.34 56.38,17.42 56.76L18.18 61.45C18.28 62.13,18.28 62.1,17.62 62.31C14.43 63.4,12.32 66.29,12.32 69.4C12.32 72.67,14.05 75,16.53 75.87C16.84 75.97,17.27 76.07,17.52 76.07C17.8 76.07,17.95 75.89,17.95 75.66C17.95 75.41,17.67 75.31,17.42 75.21C15.87 74.55,14.78 72.98,14.78 71.3C14.78 69.2,16.2 67.65,18.43 67.02C19.02 66.87,19.09 66.92,19.17 67.33L20.99 78.2C21.07 78.6,21.02 78.6,20.49 78.7C19.9 78.81,19.17 78.88,18.43 78.88C12.05 78.88,7.91 75.33,7.91 70.27M22.16 36.58C23.35 36.58,24.34 37.57,24.34 39.57C24.34 43.63,20.87 46.92,18 49.43C17.75 49.66,17.6 49.61,17.52 49.13C17.37 48.19,17.29 46.95,17.29 45.78C17.29 40.08,19.93 36.58,22.16 36.58M21.09 66.74C24.06 67,26.49 69.48,26.49 72.67C26.49 74.98,25.1 76.83,23.07 77.87C22.64 78.07,22.56 78.07,22.49 77.64L20.69 67.25C20.61 66.79,20.66 66.69,21.09 66.74"/></svg>',
+                         bass: '<svg style="margin-left:3px" viewBox="4.34 40.31 23.86 30.74" width="10.9" height="14" aria-hidden="true"><path fill="currentColor" d="M5 49.5M5.28 70.56C5.44 70.56,5.62 70.51,5.83 70.4C13.99 66.41,22.63 60.51,22.63 50.42C22.63 44.66,19.1 40.81,13.36 40.81C7.58 40.81,5 45.03,5 48.21C5 50.86,6.38 53.14,9.08 53.14C11.17 53.14,12.6 51.69,12.6 49.64C12.6 47.52,11.04 46.18,9.42 46.18C8.53 46.18,8.18 46.41,7.76 46.41C7.33 46.41,7.21 46.16,7.21 45.81C7.21 44.5,9.22 42.06,12.6 42.06C16.11 42.06,17.65 45.51,17.65 50.72C17.65 59.98,13.06 65.17,5.32 69.57C5.02 69.73,4.84 69.91,4.84 70.17C4.84 70.37,4.98 70.56,5.28 70.56M25.87 47.17C26.89 47.17,27.69 46.39,27.69 45.35C27.69 44.32,26.89 43.53,25.87 43.53C24.84 43.53,24.05 44.32,24.05 45.35C24.05 46.39,24.84 47.17,25.87 47.17M25.9 55.44C26.93 55.44,27.69 54.68,27.69 53.65C27.69 52.61,26.93 51.85,25.9 51.85C24.88 51.85,24.1 52.61,24.1 53.65C24.1 54.68,24.88 55.44,25.9 55.44"/></svg>' };
+        var insSel = (it.type === 'twopart') ? [['treble', '高音譜', CLEF_SVG.treble], ['bass', '低音譜', CLEF_SVG.bass]] : (it.type === 'melody' || it.type === 'pitcherr') ? [[it.data.clef === 'bass' ? 'bass' : 'treble', '樂器']]
+                   : (it.type === 'fourpart' || it.type === 'chorale') ? [[null, '樂器']] : [];
         /* v.116 首音提示（單旋律、兩聲部；只影響作答卷） */
         if (HINTABLE[it.type]) {
           var hs = document.createElement('span'); hs.className = 'seg it-seg'; hs.title = '首音提示（作答卷第一個音畫虛線符頭）';
@@ -980,15 +991,20 @@
           });
           hs.dataset.row = 'r3'; extra.push(hs);
         }
-        if (TIMBRES) {
-          /* v112.6：樂器改成一顆按鈕「樂器：鋼琴 ▾」，點下去用系統內建的列表選（之後新增音色只要加進 TIMBRES）。
-             四部和聲、聖詠和聲的樂器放到下一行（前面有作答卷樣式） */
-          var curT = function () { return TIMBRES.some(function (o3) { return o3[0] === it.data.timbre; }) ? it.data.timbre : 'piano'; };
-          var nameT = function (v) { var f = TIMBRES.filter(function (o3) { return o3[0] === v; })[0]; return f ? f[1] : v; };
+        /* v112.6：樂器是一顆按鈕「樂器：鋼琴 ▾」，點下去用系統內建的列表選。四部和聲、聖詠和聲的樂器放到下一行（前面有作答卷樣式） */
+        insSel.forEach(function (sp) {
+          var clef = sp[0], list = clef ? CLEF_T[clef] : HARM_T, ci = clef === 'bass' ? 1 : 0;
+          var curT = function () {
+            var v = it.data.timbre; if (clef) v = clefParts(v)[ci];
+            return list.some(function (o3) { return o3[0] === v; }) ? v : 'piano';
+          };
+          var nameT = function (v) { return list.filter(function (o3) { return o3[0] === v; })[0][1]; };
           var ts = document.createElement('label'); ts.className = 'it-ins'; ts.title = '樂器（只影響播放與 mp3）';
-          var tl = document.createElement('span'); tl.textContent = '樂器：' + nameT(curT()) + ' ▾';
+          var tl = document.createElement('span'), tn = document.createTextNode('');
+          tl.style.cssText = 'display:inline-flex; align-items:center;';
+          tl.innerHTML = sp[1] + (sp[2] || ''); tl.appendChild(tn); tn.data = '：' + nameT(curT()) + ' ▾';
           var tsel = document.createElement('select');
-          TIMBRES.forEach(function (o2) {
+          list.forEach(function (o2) {
             var op = document.createElement('option'); op.value = o2[0]; op.textContent = o2[1];
             var box = tsel, last = tsel.lastElementChild;
             if (o2[2]) {
@@ -1001,14 +1017,16 @@
           tsel.onchange = function () {
             var v = tsel.value; if (v === curT()) return;
             stopPlayer();
-            it.data.timbre = v; it.snapshot = Object.assign({}, it.snapshot || {}, { timbre: v });
+            var nv = v;
+            if (clef) { var pt = clefParts(it.data.timbre); pt[ci] = v; nv = (pt[0] === 'piano' && pt[1] === 'piano') ? 'piano' : pt.join('+'); }
+            it.data.timbre = nv; it.snapshot = Object.assign({}, it.snapshot || {}, { timbre: nv });
             save();   // 只換按鈕文字，不重畫列表（不會跳回頂端）
-            tl.textContent = '樂器：' + nameT(v) + ' ▾';
+            tn.data = '：' + nameT(v) + ' ▾';
           };
           ts.appendChild(tl); ts.appendChild(tsel);
-          if (it.type === 'fourpart' || it.type === 'chorale') { var brk = document.createElement('span'); brk.className = 'it-brk'; brk.dataset.row = 'r3'; extra.push(brk); }
+          if (!clef) { var brk = document.createElement('span'); brk.className = 'it-brk'; brk.dataset.row = 'r3'; extra.push(brk); }
           ts.dataset.row = 'r3'; extra.push(ts);
-        }
+        });
         /* 小題配分：空白＝不印 */
         var isc = document.createElement('label'); isc.className = 'it-sc'; isc.title = '小題配分（空白＝不印）';
         var ii = document.createElement('input'); ii.type = 'text'; ii.inputMode = 'decimal'; ii.value = it.score != null ? fmtScore(it.score) : '';

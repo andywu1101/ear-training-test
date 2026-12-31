@@ -24,7 +24,7 @@
 <!-- 函式庫：本機優先，若本機檔案不存在則自動退回 CDN（確保永遠可用） -->
 <script src="soundfont-player.min.js"></script>
 <script>window.Soundfont||document.write('<script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"><\/script>');</script>
-<script src="piano-engine.js"></script>
+<script src="piano-engine.js?v=118.1"></script>
 <script src="settings-memory.js"></script>
 <script src="audio-export.js"></script>
 <script src="sheet-export.js"></script>
@@ -96,7 +96,6 @@
   .switch-group{ display:flex; flex-direction: column; gap: 8px; }
   .switch-group-label{ font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); letter-spacing: 0.04em; font-weight: 700; }
   .switch-btns{ display:flex; gap: 8px; flex-wrap: wrap; }
-  .timbre-cat { flex: 0 0 100%; font-size: 12px; opacity: .7; margin-top: 4px; }   /* v118：音色分類的小標 */
   .mode-btn{ font-family: var(--font-body); font-size: 13px; font-weight: 600; padding: 9px 15px; border-radius: 10px; background: transparent; border: 1px solid var(--panel-border); color: var(--ink-soft); cursor:pointer; transition: all 0.15s ease; }
   .mode-btn:hover{ border-color: var(--accent-line); color: var(--ink); }
   .mode-btn.active{ background: var(--ink); border-color: var(--ink); color: var(--panel); }
@@ -322,13 +321,7 @@
       </div>
       <div class="switch-group">
         <div class="switch-group-label">音色</div>
-        <div class="switch-btns" id="fpt-timbreSwitch">
-          <button class="mode-btn active" data-timbre="piano">鋼琴</button>
-          <button class="mode-btn" data-timbre="organ">管風琴</button>
-          <span class="timbre-cat">弦樂器</span>
-          <button class="mode-btn" data-timbre="strsec">弦樂合奏</button>
-          <button class="mode-btn" data-timbre="strsolo">弦樂四重奏</button>
-        </div>
+        <div class="timbre-box" id="fpt-timbreSwitch"><select class="select-box" aria-label="樂器"><option value="piano">鋼琴</option><option value="organ">管風琴</option><optgroup label="弦樂器"><option value="strsec">弦樂合奏</option><option value="strsolo">弦樂四重奏</option></optgroup></select></div>
       </div>
     </div>
 
@@ -731,6 +724,7 @@ function showPage(pageId) {
   const strInst = {};
   function useStrings() { const t = curTimbre(); return (t === 'strsec' || t === 'strsolo') ? t : null; }
   function okTimbre(t) { return (t === 'organ' || t === 'strsec' || t === 'strsolo') ? t : 'piano'; }   // 舊題目沒有記＝鋼琴
+  function insReady() { return !!pianoInst && !organLoading; }   // v118.1：選定的音色載入好（或載入失敗改用鋼琴）才能播放
   function curInst() { const st = useStrings(); if (st && strInst[st]) return strInst[st]; return (useOrgan() && organInst) ? organInst : pianoInst; }
   function orgMark(ev){ const k = useOrgan() ? 'organ' : useStrings(); if(ev && k) ev.forEach(e => { if(e && e.midi != null) e.inst = k; }); return ev; }
   function loadOrgan(){
@@ -743,19 +737,17 @@ function showPage(pageId) {
     organLoading = (st ? PianoEngine.loadStrings(ctx, st).then(o => { strInst[st] = o; }) : PianoEngine.loadOrgan(ctx).then(o => { organInst = o; }))
       .catch(() => { if(b) b.textContent = '⚠️ ' + (st ? '弦樂' : '管風琴') + '音色載入失敗，先用鋼琴播放'; })
       .then(() => { organLoading = null; setTimeout(() => { if(b && pianoInst && !organLoading) b.style.display = 'none'; }, (st ? strInst[st] : organInst) ? 0 : 2500); fptModule.updatePlayBtns(); if ((st ? strInst[st] : organInst) && curTimbre() !== (st || 'organ')) loadOrgan(); });
+    fptModule.updatePlayBtns();
     return organLoading;
   }
   function initTimbreSwitch(id){
     const box = document.getElementById(id); if(!box || !window.PianoEngine || !PianoEngine.getTimbre) return;
     const cur = okTimbre(PianoEngine.getTimbre(TIMBRE_PAGE));
-    box.querySelectorAll('.mode-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.timbre === cur);
-      b.onclick = () => {
-        PianoEngine.setTimbre(TIMBRE_PAGE, b.dataset.timbre);
-        box.querySelectorAll('.mode-btn').forEach(x => x.classList.toggle('active', x === b));
-        if (b.dataset.timbre !== 'piano') loadOrgan();
-      };
-    });
+    const sel = box.querySelector('select'); sel.value = cur;   // v118.2：下拉選單
+    sel.onchange = () => {
+      PianoEngine.setTimbre(TIMBRE_PAGE, sel.value);
+      if (sel.value !== 'piano') loadOrgan();
+    };
   }
 
   let audioCtx = null; let pianoInst = null; let pendingTimers = [];
@@ -3050,7 +3042,7 @@ function showPage(pageId) {
       function refreshPlayBtn(){
         const left = maxPlays - used;
         if(self.isPlaying || self._examTuning){ bAll.disabled = true; bArp.disabled = true; return; }
-        const off = !pianoInst || left <= 0;
+        const off = !insReady() || left <= 0;
         bAll.disabled = off; bArp.disabled = off;
         bAll.textContent = left > 0 ? `🔊 完整四部 (剩餘 ${left} 次)` : '🚫 次數用盡';
         EXm.buildHeader(host, KEY, headText());
@@ -3060,7 +3052,7 @@ function showPage(pageId) {
       refreshPlayBtn();
 
       function doPlay(modeStr){
-        if(!pianoInst || self.isPlaying || self._examTuning || used >= maxPlays) return;
+        if(!insReady() || self.isPlaying || self._examTuning || used >= maxPlays) return;
         if(!audioReady(function(){ doPlay(modeStr); })) return;
         const firstTime = (used === 0);
         used++;
@@ -3790,7 +3782,7 @@ function showPage(pageId) {
     },
 
     playProgression: function(modeStr) {
-      if (!pianoInst || this.isPlaying) return;
+      if (!insReady() || this.isPlaying) return;
       var __self = this;
       if(!audioReady(function(){ __self.playProgression(modeStr); })) return;
       this.isPlaying = true; 
@@ -3845,7 +3837,7 @@ function showPage(pageId) {
 
     playReview: function(id, modeStr) {
         let item = this.reviewItems.find(r => r.id === id);
-        if (!item || !pianoInst || this.isPlaying) return;
+        if (!item || !insReady() || this.isPlaying) return;
         var __self = this;
         if(!audioReady(function(){ __self.playReview(id, modeStr); })) return;
         this.isPlaying = true;
@@ -3887,12 +3879,12 @@ function showPage(pageId) {
         let b = document.getElementById(id);
         if (!b) return;
         if (this.isPlaying || PianoEngine.isLocked()) b.disabled = true;   // v.98.8：標準音或淡出中也不能按
-        else b.disabled = !pianoInst || (this.mode === 'test' && this.testSession && this.testSession.replaysLeft <= 0);
+        else b.disabled = !insReady() || (this.mode === 'test' && this.testSession && this.testSession.replaysLeft <= 0);
       });
       // 解答頁的播放按鈕（不受測驗次數限制）
       ['btn-play-all-ans', 'btn-play-arp-ans'].forEach(id => {
         let b = document.getElementById(id);
-        if (b) b.disabled = this.isPlaying || !pianoInst;
+        if (b) b.disabled = this.isPlaying || !insReady();
       });
       if (!this.isPlaying && this.mode === 'test' && this.testSession) {
         document.getElementById('btn-play-all').textContent = `🔊 完整四部 (剩 ${this.testSession.replaysLeft} 次)`;
@@ -4286,7 +4278,7 @@ function showPage(pageId) {
     var LABEL = btn.textContent, timer = null;
     btn.onclick = function tuningPlay(){
       try{
-        if(!pianoInst || PianoEngine.isLocked()) return;
+        if(!insReady() || PianoEngine.isLocked()) return;
         if(!audioReady(tuningPlay)) return;
         var ctx = ensureAudio();
         var tA = ctx.currentTime + 0.02;

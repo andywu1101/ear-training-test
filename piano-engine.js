@@ -520,9 +520,19 @@
     return v;
   }
 
-  /* 練習頁的音色設定（各頁分開記）：'piano'、'winds'／'strings'（單旋律等）或 'organ'／'strsec'／'strsolo'（四部和聲、聖詠和聲） */
+  /* 練習頁的音色設定（各頁分開記）
+     四部和聲、聖詠和聲：'piano'、'organ'、'strsec'、'strsolo'
+     單旋律、兩聲部、音高辨認（v118.1）：高、低音譜號各自選，寫成「高音譜樂器+低音譜樂器」，例 'violin+bassoon'；兩個都是鋼琴＝'piano'。
+       舊的 'winds'（長笛／低音管）、'strings'（小提琴／大提琴）讀取時自動對應。之後新增樂器：加進 CLEF_INS，選單、出考卷 maker.js 也各加一個。 */
   var TIMBRE_KEY = 'earTrainer.settings.timbre.';
-  function okTimbre(v) { return (v === 'winds' || v === 'organ' || isStr(v)) ? v : 'piano'; }
+  var CLEF_INS = { treble: ['piano', 'flute', 'violin'], bass: ['piano', 'bassoon', 'cello'] };
+  function clefTimbre(v) {
+    if (v === 'winds') v = 'flute+bassoon'; else if (v === 'strings') v = 'violin+cello';
+    var a = String(v || '').split('+');
+    return { treble: CLEF_INS.treble.indexOf(a[0]) >= 0 ? a[0] : 'piano', bass: CLEF_INS.bass.indexOf(a[1]) >= 0 ? a[1] : 'piano' };
+  }
+  function clefTimbreKey(t) { return (t.treble === 'piano' && t.bass === 'piano') ? 'piano' : t.treble + '+' + t.bass; }
+  function okTimbre(v) { return (v === 'winds' || v === 'organ' || isStr(v)) ? v : clefTimbreKey(clefTimbre(v)); }
   function getTimbre(page) {
     try { return okTimbre(localStorage.getItem(TIMBRE_KEY + page)); } catch (e) { return 'piano'; }
   }
@@ -1137,6 +1147,8 @@
     setC5Balance: setC5Balance,
     c5Lift: c5Lift,
     getTimbre: getTimbre,
+    clefTimbre: clefTimbre,
+    clefTimbreKey: clefTimbreKey,
     setTimbre: setTimbre,
     windParams: WIND,
     currentKit: currentKit,

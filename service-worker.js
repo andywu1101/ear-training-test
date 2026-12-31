@@ -28,7 +28,7 @@ const APP_SHELL = [
 const STATIC_ASSETS = [
   './vexflow-min.js',
   './soundfont-player.min.js',
-  './piano-engine.js',
+  './piano-engine.js?v=118.1',   // v118.1：改了 piano-engine.js 就要換這個數字，9 個練習頁的 <script src> 也要一起換（不然舊的快取會一直用舊檔）
   './audio-export.js',
   './sheet-export.js',
   './export-menu.js',
@@ -49,7 +49,7 @@ const CDN_HOSTS = ['cdn.jsdelivr.net', 'gleitz.github.io', 'fonts.googleapis.com
 
 function isStaticAsset(url) {
   if (CDN_HOSTS.indexOf(url.hostname) !== -1) return true;
-  return STATIC_ASSETS.concat(LAZY_ASSETS).some(p => url.pathname.endsWith(p.replace('./', '/')) || url.pathname.endsWith(p.replace('./', '')));
+  return STATIC_ASSETS.concat(LAZY_ASSETS).some(p => url.pathname.endsWith(p.split('?')[0].replace('./', '/')));
 }
 
 self.addEventListener('install', event => {
@@ -58,7 +58,7 @@ self.addEventListener('install', event => {
     caches.open(CACHE_NAME).then(cache =>
       // 逐一快取並容許個別失敗：任何一個檔案缺少都不會導致整個 Service Worker 安裝失敗
       Promise.all(APP_SHELL.concat(STATIC_ASSETS).map(u =>
-        cache.add(u).catch(() => null)
+        cache.add(new Request(u, { cache: 'reload' })).catch(() => null)   // v118.1：直接向伺服器拿，不用瀏覽器暫存的舊檔
       ))
     )
   );

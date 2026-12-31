@@ -21,7 +21,7 @@
 <!-- 函式庫：本機優先，若本機檔案不存在則自動退回 CDN（確保永遠可用） -->
 <script src="soundfont-player.min.js"></script>
 <script>window.Soundfont||document.write('<script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"><\/script>');</script>
-<script src="piano-engine.js"></script>
+<script src="piano-engine.js?v=118.1"></script>
 <script src="settings-memory.js"></script>
 <script src="tonal-engine.js"></script>
 <script src="kb2.js"></script>
@@ -64,7 +64,11 @@
   .switch-group { display: flex; flex-direction: column; gap: 8px; }
   .switch-group-label { font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); font-weight: 700; }
   .switch-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-  .timbre-cat { flex: 0 0 100%; font-size: 12px; opacity: .7; margin-top: 4px; }   /* v118：音色分類的小標 */
+  /* v118.2：音色選單＝高、低音譜各一個下拉選單，分類用 optgroup（新增樂器時多放一個 option） */
+  .timbre-box { display: flex; flex-direction: column; gap: 8px; }
+  .timbre-line { display: flex; align-items: center; gap: 10px; }
+  .timbre-name { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; }
+  .clef-box { width: 26px; height: 40px; display: inline-flex; align-items: center; justify-content: center; }
   .mode-btn { font-size: 13px; font-weight: 600; padding: 10px 16px; border-radius: 10px; background: transparent; border: 1px solid var(--panel-border); color: var(--ink-soft); cursor: pointer; }
   .mode-btn.active { background: var(--ink); border-color: var(--ink); color: var(--panel); }
 
@@ -296,12 +300,9 @@
       </div>
       <div class="switch-group">
         <div class="switch-group-label">音色</div>
-        <div class="switch-btns" id="mel-timbreSwitch">
-          <button class="mode-btn active" data-timbre="piano">鋼琴</button>
-          <span class="timbre-cat">管樂器</span>
-          <button class="mode-btn" data-timbre="winds">長笛／低音管</button>
-          <span class="timbre-cat">弦樂器</span>
-          <button class="mode-btn" data-timbre="strings">小提琴／大提琴</button>
+        <div class="timbre-box" id="mel-timbreSwitch">
+          <label class="timbre-line"><span class="timbre-name">高音譜<span class="clef-box"><svg class="clef-ic" viewBox="4.50 30.43 25.48 65.09" width="14.9" height="38" aria-hidden="true"><path fill="currentColor" d="M5 71M18.28 80.2C19.12 80.2,20.08 80.12,20.81 79.97C21.19 79.9,21.27 79.87,21.35 80.3C21.78 82.76,22.34 85.93,22.34 87.65C22.34 93.05,18.69 93.71,16.53 93.71C14.55 93.71,13.62 93.13,13.62 92.64C13.62 92.39,13.95 92.29,14.78 92.01C15.92 91.68,17.22 90.72,17.22 88.59C17.22 86.59,15.95 84.86,13.72 84.86C11.29 84.86,9.82 86.81,9.82 89.07C9.82 91.43,11.23 95.03,16.76 95.03C19.19 95.03,23.93 93.91,23.93 87.73C23.93 85.62,23.27 82.18,22.89 79.9C22.82 79.46,22.84 79.52,23.35 79.29C27.05 77.82,29.48 74.73,29.48 70.59C29.48 65.93,26.06 61.8,20.69 61.8C19.75 61.8,19.75 61.8,19.62 61.14L18.71 55.84C18.66 55.41,18.71 55.39,18.94 55.16C22.89 51.49,25.88 46.85,25.88 41.25C25.88 38.08,25 34.94,23.5 32.76C22.94 31.94,22.01 30.93,21.6 30.93C21.09 30.93,19.95 31.87,19.24 32.68C16.53 35.67,15.64 40.23,15.64 44.03C15.64 46.14,15.92 48.52,16.18 50.02C16.25 50.45,16.28 50.52,15.85 50.9C10.58 55.24,5 60.46,5 67.83C5 74.17,9.33 80.2,18.28 80.2M7.91 70.27C7.91 68.11,8.29 65.22,11.31 61.8C13.52 59.37,15.19 58,16.89 56.63C17.27 56.33,17.34 56.38,17.42 56.76L18.18 61.45C18.28 62.13,18.28 62.1,17.62 62.31C14.43 63.4,12.32 66.29,12.32 69.4C12.32 72.67,14.05 75,16.53 75.87C16.84 75.97,17.27 76.07,17.52 76.07C17.8 76.07,17.95 75.89,17.95 75.66C17.95 75.41,17.67 75.31,17.42 75.21C15.87 74.55,14.78 72.98,14.78 71.3C14.78 69.2,16.2 67.65,18.43 67.02C19.02 66.87,19.09 66.92,19.17 67.33L20.99 78.2C21.07 78.6,21.02 78.6,20.49 78.7C19.9 78.81,19.17 78.88,18.43 78.88C12.05 78.88,7.91 75.33,7.91 70.27M22.16 36.58C23.35 36.58,24.34 37.57,24.34 39.57C24.34 43.63,20.87 46.92,18 49.43C17.75 49.66,17.6 49.61,17.52 49.13C17.37 48.19,17.29 46.95,17.29 45.78C17.29 40.08,19.93 36.58,22.16 36.58M21.09 66.74C24.06 67,26.49 69.48,26.49 72.67C26.49 74.98,25.1 76.83,23.07 77.87C22.64 78.07,22.56 78.07,22.49 77.64L20.69 67.25C20.61 66.79,20.66 66.69,21.09 66.74"/></svg></span></span><select class="select-box" data-clef="treble" aria-label="高音譜的樂器"><option value="piano">鋼琴</option><optgroup label="管樂器"><option value="flute">長笛</option></optgroup><optgroup label="弦樂器"><option value="violin">小提琴</option></optgroup></select></label>
+          <label class="timbre-line"><span class="timbre-name">低音譜<span class="clef-box"><svg class="clef-ic" viewBox="4.34 40.31 23.86 30.74" width="15.5" height="20" aria-hidden="true"><path fill="currentColor" d="M5 49.5M5.28 70.56C5.44 70.56,5.62 70.51,5.83 70.4C13.99 66.41,22.63 60.51,22.63 50.42C22.63 44.66,19.1 40.81,13.36 40.81C7.58 40.81,5 45.03,5 48.21C5 50.86,6.38 53.14,9.08 53.14C11.17 53.14,12.6 51.69,12.6 49.64C12.6 47.52,11.04 46.18,9.42 46.18C8.53 46.18,8.18 46.41,7.76 46.41C7.33 46.41,7.21 46.16,7.21 45.81C7.21 44.5,9.22 42.06,12.6 42.06C16.11 42.06,17.65 45.51,17.65 50.72C17.65 59.98,13.06 65.17,5.32 69.57C5.02 69.73,4.84 69.91,4.84 70.17C4.84 70.37,4.98 70.56,5.28 70.56M25.87 47.17C26.89 47.17,27.69 46.39,27.69 45.35C27.69 44.32,26.89 43.53,25.87 43.53C24.84 43.53,24.05 44.32,24.05 45.35C24.05 46.39,24.84 47.17,25.87 47.17M25.9 55.44C26.93 55.44,27.69 54.68,27.69 53.65C27.69 52.61,26.93 51.85,25.9 51.85C24.88 51.85,24.1 52.61,24.1 53.65C24.1 54.68,24.88 55.44,25.9 55.44"/></svg></span></span><select class="select-box" data-clef="bass" aria-label="低音譜的樂器"><option value="piano">鋼琴</option><optgroup label="管樂器"><option value="bassoon">低音管</option></optgroup><optgroup label="弦樂器"><option value="cello">大提琴</option></optgroup></select></label>
         </div>
       </div>
     </div>
@@ -1651,15 +1652,15 @@ function showPage(pageId) {
   const GAIN_MIN = 2.5, GAIN_MAX = 4.8;
   /* v110：C5 鋼琴改用 B 版補償（作者選定）——音色程式已把每個取樣補到一樣響，這裡拿掉原本的音區傾斜、改成低音加強（PianoEngine.c5Lift）。
      標準音色、長笛／低音管維持原本的算法。 */
-  function c5PianoNow(){
+  function c5PianoNow(clef){
     try{
-      if(typeof useWinds === 'function' && (useWinds() || useStrings())) return false;
+      if(typeof insOf === 'function' && insOf(clef) !== 'piano') return false;
       const k = (typeof pianoInst !== 'undefined' && pianoInst && pianoInst.__kit) || PianoEngine.currentKit();
       return k === 'salamander' && !!PianoEngine.c5Lift;
     }catch(e){ return false; }
   }
-  function gainFor(midi, count){
-    const c5 = c5PianoNow();
+  function gainFor(midi, count, clef){
+    const c5 = c5PianoNow(clef);
     const tilt = c5 ? Math.pow(10, PianoEngine.c5Lift(midi || 60) / 20) : Math.pow(10, (((midi || 60) - 60) / 12) * TILT_DB / 20);
     const norm = Math.min(1, Math.pow(2 / Math.max(1, count || 1), GAIN_NORM));
     return c5 ? GAIN_BASE * tilt * norm : Math.max(GAIN_MIN, Math.min(GAIN_MAX, GAIN_BASE * tilt * norm));
@@ -1953,37 +1954,42 @@ function showPage(pageId) {
   let windInst = null, windLoading = null;
   let timbreOverride = null;   // v110.1：出考卷算某一題的音檔時，用那一題自己記的音色
   function curTimbre(){ if(timbreOverride) return timbreOverride; return !(window.EXAM && window.EXAM.isExamMode && window.EXAM.isExamMode()) && window.PianoEngine && PianoEngine.getTimbre ? PianoEngine.getTimbre(TIMBRE_PAGE) : 'piano'; }
-  function useWinds(){ return curTimbre() === 'winds'; }
-  /* v118：小提琴／大提琴。做法與長笛／低音管相同；同一個物件演奏兩種樂器，聲部 0＝小提琴、3＝大提琴。播放時要多給 full（音符完整長度），前後音才接得起來 */
-  let strInst = null;
-  function useStrings(){ return curTimbre() === 'strings'; }
+  /* v118.1：高、低音譜號各自選樂器。音色寫成「高音譜樂器+低音譜樂器」（PianoEngine.clefTimbre 解讀，舊的 winds、strings 也認得）。
+     小提琴、大提琴是同一個物件（strInst）演奏：聲部 0＝小提琴、3＝大提琴；播放時要多給 full（音符完整長度），前後音才接得起來 */
+  let strInst = null, windTried = {};
+  function okTimbre(t){ return PianoEngine.clefTimbreKey(PianoEngine.clefTimbre(t)); }   // 舊題目沒有記＝鋼琴
+  function insOf(clef){ return window.PianoEngine && PianoEngine.clefTimbre ? PianoEngine.clefTimbre(curTimbre())[clef === 'bass' ? 'bass' : 'treble'] : 'piano'; }
   function strPart(clef){ return clef === 'bass' ? 3 : 0; }
-  function okTimbre(t){ return (t === 'winds' || t === 'strings') ? t : 'piano'; }   // 舊題目沒有記＝鋼琴
-  function windName(clef){ return clef === 'bass' ? 'bassoon' : 'flute'; }
-  function voiceOf(clef){ if(useStrings() && strInst) return strInst.part(strPart(clef)); return (useWinds() && windInst) ? windInst[windName(clef)] : pianoInst; }
-  function withInst(ev, clef){ if(ev && ev.midi != null){ if(useWinds()) ev.inst = windName(clef); else if(useStrings()){ ev.inst = 'strings'; ev.v = strPart(clef); } } return ev; }
+  function voiceOf(clef){ const t = insOf(clef); if((t === 'violin' || t === 'cello') && strInst) return strInst.part(strPart(clef)); return (windInst && windInst[t]) || pianoInst; }
+  function withInst(ev, clef){ if(ev && ev.midi != null){ const t = insOf(clef); if(t === 'flute' || t === 'bassoon') ev.inst = t; else if(t !== 'piano'){ ev.inst = 'strings'; ev.v = strPart(clef); } } return ev; }
+  /* 選定的音色都載入好（或載入失敗改用鋼琴）才能播放 */
+  function insReady(){ return !!pianoInst && !windLoading; }
+  /* 選到的樂器還沒載入就載入；高、低音譜號選了不同類時，一類載好再載另一類 */
   function loadWinds(){
-    const str = useStrings();
-    if(!(str ? !strInst : useWinds() && !windInst)) return Promise.resolve();
     if(windLoading) return windLoading;
+    const ins = [insOf('treble'), insOf('bass')];
+    const kind = ((ins[0] === 'violin' || ins[1] === 'cello') && !strInst && !windTried.str) ? 'str' : ((ins[0] === 'flute' || ins[1] === 'bassoon') && !windInst && !windTried.wind) ? 'wind' : null;
+    if(!kind) return Promise.resolve();
     const ctx = ensureAudio(); if(!ctx) return Promise.resolve();
-    const b = document.getElementById('loadingBanner');
-    if(b){ b.style.display = ''; b.textContent = str ? '🎻 正在載入小提琴／大提琴音色…' : '🎺 正在載入長笛／低音管音色…'; }
-    windLoading = (str ? PianoEngine.loadStrings(ctx, 'strings').then(w => { strInst = w; }) : PianoEngine.loadWinds(ctx).then(w => { windInst = w; }))
-      .catch(() => { if(b) b.textContent = '⚠️ ' + (str ? '小提琴／大提琴' : '長笛／低音管') + '音色載入失敗，先用鋼琴播放'; })
-      .then(() => { windLoading = null; setTimeout(() => { if(b && pianoInst && !windLoading) b.style.display = 'none'; }, (str ? strInst : windInst) ? 0 : 2500); melModule.updatePlayBtn(); if((str ? strInst : windInst) && curTimbre() !== (str ? 'strings' : 'winds')) loadWinds(); });
+    const str = kind === 'str', b = document.getElementById('loadingBanner');
+    let ok = false; windTried[kind] = true;
+    if(b){ b.style.display = ''; b.textContent = str ? '🎻 正在載入弦樂器音色…' : '🎺 正在載入管樂器音色…'; }
+    windLoading = (str ? PianoEngine.loadStrings(ctx, 'strings').then(w => { strInst = w; ok = true; }) : PianoEngine.loadWinds(ctx).then(w => { windInst = w; ok = true; }))
+      .catch(() => { if(b) b.textContent = '⚠️ ' + (str ? '弦樂器' : '管樂器') + '音色載入失敗，先用鋼琴播放'; })
+      .then(() => { windLoading = null; const next = loadWinds(); setTimeout(() => { if(b && pianoInst && !windLoading) b.style.display = 'none'; }, ok ? 0 : 2500); melModule.updatePlayBtn(); return next; });
+    melModule.updatePlayBtn();
     return windLoading;
   }
   function stopWinds(){ if(strInst){ try{ strInst.stop(); }catch(e){} } if(windInst){ try{ windInst.flute.stop(); windInst.bassoon.stop(); }catch(e){} } }
   function initTimbreSwitch(id){
     const box = document.getElementById(id); if(!box || !window.PianoEngine || !PianoEngine.getTimbre) return;
-    const cur = PianoEngine.getTimbre(TIMBRE_PAGE);
-    box.querySelectorAll('.mode-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.timbre === cur);
-      b.onclick = () => {
-        PianoEngine.setTimbre(TIMBRE_PAGE, b.dataset.timbre);
-        box.querySelectorAll('.mode-btn').forEach(x => x.classList.toggle('active', x === b));
-        if(b.dataset.timbre !== 'piano') loadWinds();
+    const cur = PianoEngine.clefTimbre(PianoEngine.getTimbre(TIMBRE_PAGE)), sels = box.querySelectorAll('select');
+    sels.forEach(x => {
+      x.value = cur[x.dataset.clef];
+      x.onchange = () => {
+        cur[x.dataset.clef] = x.value;
+        PianoEngine.setTimbre(TIMBRE_PAGE, PianoEngine.clefTimbreKey(cur));
+        windTried = {}; loadWinds();
       };
     });
   }
@@ -2044,7 +2050,7 @@ function showPage(pageId) {
     if (!pkN) t += numerator * secPerUnit;
     const bpb = item.beatsPerBar || (item.meterType === 'compound' ? numerator / 3 : numerator);
     buildMelodyEvents(seq, pitchArray, tieArr, beatUnits, bpb).forEach(function(e){
-      if(e.midi !== null) ev.push(withInst({ midi: e.midi, time: t, duration: e.len * secPer16th * 0.9, full: e.len * secPer16th, gain: gainFor(e.midi, 1) }, clef));
+      if(e.midi !== null) ev.push(withInst({ midi: e.midi, time: t, duration: e.len * secPer16th * 0.9, full: e.len * secPer16th, gain: gainFor(e.midi, 1, clef) }, clef));
       t += e.len * secPer16th;
     });
     return ev;
@@ -2096,7 +2102,7 @@ function showPage(pageId) {
 
   function playStatic(seq, pitchArray, item, tieAcross) {
     window.melStopAll();
-    if(!pianoInst) return;
+    if(!insReady()) return;
     if(!audioReady(function(){ playStatic(seq, pitchArray, item, tieAcross); })) return;
     const tieArr = tieAcross || [];   // 舊錯題本／舊考卷沒有這個欄位，視為沒有連結線
     const ctx = ensureAudio(); let time = ctx.currentTime + 0.1;
@@ -2113,7 +2119,7 @@ function showPage(pageId) {
     const bpb = item.beatsPerBar || (item.meterType === 'compound' ? numerator / 3 : numerator);
     const voice = voiceOf(item.clef || melModule.clef);
     buildMelodyEvents(seq, pitchArray, tieArr, beatUnits, bpb).forEach(function(e){
-      if(e.midi !== null) voice.play(e.midi, time, { duration: e.len * secPer16th * 0.9, full: e.len * secPer16th, gain: gainFor(e.midi, 1) });
+      if(e.midi !== null) voice.play(e.midi, time, { duration: e.len * secPer16th * 0.9, full: e.len * secPer16th, gain: gainFor(e.midi, 1, item.clef || melModule.clef) });
       time += e.len * secPer16th;
     });
     melModule.isPlaying = true; melModule.updatePlayBtn();
@@ -2719,7 +2725,7 @@ function showPage(pageId) {
     },
 
     playSequence: function(seq, pitchArray, onEnd) {
-      if(!pianoInst || this.isPlaying) return;
+      if(!insReady() || this.isPlaying) return;
       var __self = this;
       if(!audioReady(function(){ __self.playSequence(seq, pitchArray, onEnd); })) return;
       this.isPlaying = true; this.updatePlayBtn();
@@ -2743,7 +2749,7 @@ function showPage(pageId) {
       const tieArr = (seq === this.questionSeq) ? this.questionTie : this.userTie;
       const voice = voiceOf(this.clef);
       buildMelodyEvents(seq, pitchArray, tieArr || [], beatUnits, this.beatsPerBar).forEach(function(e){
-        if(e.midi !== null) voice.play(e.midi, time, { duration: e.len * secPer16th * 0.9, full: e.len * secPer16th, gain: gainFor(e.midi, 1) });
+        if(e.midi !== null) voice.play(e.midi, time, { duration: e.len * secPer16th * 0.9, full: e.len * secPer16th, gain: gainFor(e.midi, 1, this.clef) });
         time += e.len * secPer16th;
       });
       PianoEngine.holdUntil(ctx, time);
@@ -2886,7 +2892,7 @@ function showPage(pageId) {
       function refreshPlayBtn(){
         const left = maxPlays - used;
         if(self.isPlaying || self._examTuning){ pb.textContent = '🔊 播放中...'; pb.disabled = true; return; }
-        pb.disabled = !pianoInst || left <= 0;
+        pb.disabled = !insReady() || left <= 0;
         pb.textContent = left > 0 ? `▶ 播放題目 (剩餘 ${left} 次)` : '▶ 已用完播放次數';
         EXm.buildHeader(host, KEY, headText());
       }
@@ -2895,7 +2901,7 @@ function showPage(pageId) {
       refreshPlayBtn();
 
       pb.onclick = function examPlay(){
-        if(!pianoInst || self.isPlaying || self._examTuning || used >= maxPlays) return;
+        if(!insReady() || self.isPlaying || self._examTuning || used >= maxPlays) return;
         if(!audioReady(examPlay)) return;
         const firstTime = (used === 0);
         used++;
@@ -2999,14 +3005,14 @@ function showPage(pageId) {
           if (this.mode === 'test') {
               if (this.testSession.replaysLeft > 0) {
                   b.textContent = `▶ 播放題目 (剩 ${this.testSession.replaysLeft} 次)`;
-                  b.disabled = !pianoInst;
+                  b.disabled = !insReady();
               } else {
                   b.textContent = '🚫 次數用盡';
                   b.disabled = true;
               }
           } else {
               b.textContent = '▶ 播放題目';
-              b.disabled = !pianoInst;
+              b.disabled = !insReady();
           }
       }
       if(PianoEngine.isLocked()) b.disabled = true;   // v.98.8：標準音或淡出中也不能按
@@ -3178,7 +3184,7 @@ function showPage(pageId) {
       };
 
       document.getElementById('mel-playBtn').onclick = () => {
-        ensureAudio(); if(!pianoInst || this.isPlaying || PianoEngine.isLocked()) return;
+        ensureAudio(); if(!insReady() || this.isPlaying || PianoEngine.isLocked()) return;
         if(this.mode === 'test' && this.testSession.replaysLeft <= 0) return;
 
         this.hasPlayed = true;
@@ -3319,7 +3325,7 @@ function showPage(pageId) {
   }
   /* v110.1：每一題記住出題當下的音色（鋼琴／長笛低音管），之後換設定也不影響已經出好的題目 */
   function withTimbre(o){
-    const t = (window.PianoEngine && PianoEngine.getTimbre) ? PianoEngine.getTimbre(TIMBRE_PAGE) : 'piano';
+    const t = (window.PianoEngine && PianoEngine.getTimbre) ? okTimbre(PianoEngine.getTimbre(TIMBRE_PAGE)) : 'piano';
     if(o.data) o.data.timbre = t; if(o.snapshot) o.snapshot.timbre = t;
     return o;
   }
@@ -3463,10 +3469,10 @@ function showPage(pageId) {
     return null;
   }
   function mkPreview(midi){
-    if(!pianoInst || midi == null) return;
+    if(!insReady() || midi == null) return;
     if(!audioReady(function(){ mkPreview(midi); })) return;
     const ctx = ensureAudio();
-    voiceOf(melModule.clef).play(midi, ctx.currentTime + 0.02, { duration: 0.6, gain: gainFor(midi, 1) });
+    voiceOf(melModule.clef).play(midi, ctx.currentTime + 0.02, { duration: 0.6, gain: gainFor(midi, 1, melModule.clef) });
   }
   /* v.116.16（作者 2026-12-28）：出考卷編輯時，用滑鼠點音名、升降、八度鍵也發出聲音（同電腦鍵盤；App 作答不出聲） */
   document.addEventListener('click', function(e){
@@ -3538,7 +3544,7 @@ function showPage(pageId) {
   function mkPlay(fromSel){
     const m = melModule;
     if(m.isPlaying){ window.melStopAll(); return; }
-    if(!pianoInst) return;
+    if(!insReady()) return;
     if(!audioReady(function(){ mkPlay(fromSel); })) return;
     const bu = m.meterType === 'simple' ? 4 : 6, sp = (60 / m.bpm) / (m.meterType === 'simple' ? 4 : 2);
     m.rebuildUserPitchArray();
@@ -3556,7 +3562,7 @@ function showPage(pageId) {
     ev.forEach(function(e){
       const s = pos, f = pos + e.len; pos = f; if(f <= P) return;
       const st = Math.max(s, P);
-      if(e.midi !== null && e.midi >= 0) voice.play(e.midi, t0 + (st - P) * sp, { duration: (f - st) * sp * 0.9, full: (f - st) * sp, gain: gainFor(e.midi, 1) });
+      if(e.midi !== null && e.midi >= 0) voice.play(e.midi, t0 + (st - P) * sp, { duration: (f - st) * sp * 0.9, full: (f - st) * sp, gain: gainFor(e.midi, 1, m.clef) });
       end = t0 + (f - P) * sp;
     });
     if(end <= t0) return;
@@ -3568,7 +3574,7 @@ function showPage(pageId) {
     const a = document.getElementById('mkPlayAll'), b = document.getElementById('mkPlayFrom'); if(!a) return;
     const on = melModule.isPlaying;
     a.textContent = on ? '■ 停止' : '▶ 播放'; b.innerHTML = on ? '■ 停止' : '▶ <span class="mk-ld">從選中的音</span><span class="mk-lm">選中</span>';   // v117.5 手機版短字
-    a.disabled = b.disabled = !pianoInst;
+    a.disabled = b.disabled = !insReady();
   };
   /* v.116 出考卷：小節數 1～64（數字欄＋▼▲）。原本的選單留著、藏起來（其他程式照樣讀它的值），補上 5～64 的選項；
      設定記憶也會記這個數字欄（出考卷用自己的記憶，不影響 App）。 */
@@ -3797,7 +3803,7 @@ function showPage(pageId) {
     var LABEL = btn.textContent, timer = null;
     btn.onclick = function tuningPlay(){
       try{
-        if(!pianoInst || PianoEngine.isLocked()) return;
+        if(!insReady() || PianoEngine.isLocked()) return;
         if(!audioReady(tuningPlay)) return;
         var ctx = ensureAudio();
         var tA = ctx.currentTime + 0.02;
