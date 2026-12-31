@@ -254,7 +254,14 @@
   /* 殘響：每個 context 一個，脈衝響應用固定種子的雜訊產生（不必另外下載檔案），每次都一樣 */
   function reverbOf(ctx) {
     if (ctx.__rev && ctx.__revOut === outputFor(ctx)) return ctx.__rev;
-    var sr = ctx.sampleRate, n = Math.floor(WIND.revTime * sr), pre = Math.floor(0.018 * sr);
+    var cv = ctx.createConvolver(); cv.normalize = false; cv.buffer = roomIR(ctx, WIND.revTime);
+    var wg = ctx.createGain(); wg.gain.value = WIND.revWet;
+    cv.connect(wg); wg.connect(outputFor(ctx));
+    ctx.__rev = cv; ctx.__revOut = outputFor(ctx);
+    return cv;
+  }
+  function roomIR(ctx, sec) {
+    var sr = ctx.sampleRate, n = Math.floor(sec * sr), pre = Math.floor(0.018 * sr);
     var ir = ctx.createBuffer(2, n + pre, sr), seed = 12345;
     var rnd = function () { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff * 2 - 1; };
     var a = Math.exp(-2 * Math.PI * WIND.revLow / sr);
@@ -268,11 +275,7 @@
       var k = 1 / Math.sqrt(e || 1);
       for (var j = pre; j < n + pre; j++) d[j] *= k;                       // 能量正規化：殘響量只由 revWet 決定
     }
-    var cv = ctx.createConvolver(); cv.normalize = false; cv.buffer = ir;
-    var wg = ctx.createGain(); wg.gain.value = WIND.revWet;
-    cv.connect(wg); wg.connect(outputFor(ctx));
-    ctx.__rev = cv; ctx.__revOut = outputFor(ctx);
-    return cv;
+    return ir;
   }
   var windData = null, organData = null;
   async function windSource(inst) {
@@ -338,9 +341,188 @@
     v.__kit = 'organ';
     return v;
   }
-  /* 練習頁的音色設定（各頁分開記）：'piano'、'winds'（單旋律等）或 'organ'（四部和聲、聖詠和聲） */
+  /* ---------- 弦樂（v118） ----------
+     音源：Sonatina Symphonic Orchestra（CC Sampling Plus 1.0），選了才載入。三種音色：
+       'strsec'  弦樂合奏（四部和聲、聖詠和聲）
+       'strsolo' 弦樂四重奏（四部和聲、聖詠和聲）
+       'strings' 小提琴／大提琴（單旋律、兩聲部、音高辨認）
+     v＝聲部：0 女高（高音譜）、1 女低、2 男高、3 男低（低音譜）。數值全部是作者試聽後定案的，不要順手調。
+     與其他音色不同的地方：
+       1. 同一個聲部前後音相連時，前一個音和後一個音重疊 ov 秒（連弓）；所以 play 先排隊，同一輪排完再一次處理。
+          相不相連要看音符的完整長度，呼叫時要給 full（duration 是縮短過的，只給其他音色用）。
+       2. 一個聲部同時只有一個音：後一個音開始時，前一個音會收掉。
+       3. 音量由這裡決定，不看 gain。
+     欄位：rev 殘響量、revT 殘響長度、atk 起音、rel 收音、vol 整體 dB、bright 2.5 kHz 以上 dB。
+       vn／va／vc：V 音量 dB、T 柔化（1.8 kHz 以上削減 dB）、D 抖音音分、R 每秒幾次、O 幾秒後開始（合奏用錄音本來的抖音，沒有 D R O）。
+     flat＝每個音補到一樣大聲（旋律題）；沒有 flat＝只補柔化少掉的響度，維持作者調好的聲部比例。 */
+  var STR_LEVEL = 0.7, STR_BRIGHT_HZ = 2500, STR_SOFT_HZ = 1800;
+  var STR = {
+    strsec: { file: 'strings-sec-mp3.js', data: 'strings_sec', sets: ['s_v1', 's_v2', 's_va', 's_vc'], grp: ['vn', 'vn', 'va', 'vc'],
+      rev: 0.19, revT: 1.8, atk: 0.07, ov: 0.12, rel: 0.5, vol: -3.5, bright: -2.5,
+      vn: { V: 2, T: 2 }, va: { V: 0.5 }, vc: { V: 6 } },
+    strsolo: { file: 'strings-solo-mp3.js', data: 'strings_solo', sets: ['q_vn', 'q_vn', 'q_va', 'q_vc'], grp: ['vn', 'vn', 'va', 'vc'],
+      rev: 0.19, revT: 1.4, atk: 0.07, ov: 0.13, rel: 0.5, vol: -2.5, bright: -2.5,
+      vn: { V: 0.5, T: 2, D: 4.5, R: 3.4, O: 0.25 }, va: { V: 0, D: 4.5, R: 3.1, O: 0.25 }, vc: { V: 5, D: 4.5, R: 3.3, O: 0.3 } },
+    strings: { file: 'strings-solo-mp3.js', data: 'strings_solo', sets: ['q_vn', 'q_vn', 'q_vn', 'q_vc'], grp: ['vn', 'vn', 'vn', 'vc'], flat: true,
+      skip: { q_vn: [79] },   // G5 的錄音特別尖，旋律題改用相鄰的 E5、A#5
+      trim: { q_vn: { 58: -0.13, 61: -0.06, 64: -0.04, 67: -0.03, 73: -0.08, 76: -0.09, 82: 0.14, 85: 0.1 } },   // 補響度後剩下的小誤差（dB，實測）
+      rev: 0.19, revT: 1.5, atk: 0.08, ov: 0.13, rel: 0.5, vol: 3, bright: -4,
+      vn: { V: 0, T: 4, D: 4.5, R: 3.4, O: 0.25 }, vc: { V: 2.5, D: 4.5, R: 3.3, O: 0.3 } }
+  };
+  function isStr(t) { return Object.prototype.hasOwnProperty.call(STR, t); }
+  function dbGain(x) { return Math.pow(10, x / 20); }
+  function fadeCurve(f, g) { var a = new Float32Array(33); for (var i = 0; i < 33; i++) a[i] = f(i / 32 * Math.PI / 2) * g; return a; }
+  function strData(tone) { return global.MIDI && global.MIDI.Soundfont && global.MIDI.Soundfont[STR[tone].data]; }
+  function strNearest(keys, m) { return keys.reduce(function (b, k) { return Math.abs(k - m) < Math.abs(b - m) ? k : b; }); }
+  /* 解碼一種音色的取樣。events 有給：只解碼用得到的音（導出用） */
+  async function strSets(ctx, tone, events) {
+    var T = STR[tone];
+    if (!strData(tone)) await loadScript(T.file);
+    var D = strData(tone), out = {};
+    if (!D) throw new Error('弦樂音色資料不完整');
+    for (var v = 0; v < 4; v++) {
+      var name = T.sets[v]; if (out[name]) continue;
+      var no = (T.skip && T.skip[name]) || [], byMidi = {};
+      Object.keys(D[name]).forEach(function (n) { var m = midiOfName(n); if (no.indexOf(m) < 0) byMidi[m] = n; });
+      var keys = Object.keys(byMidi).map(Number), want = keys;
+      if (events) {
+        var need = {};
+        events.forEach(function (e) { if (T.sets[e.v || 0] === name) need[strNearest(keys, e.midi)] = 1; });
+        want = Object.keys(need).map(Number);
+      }
+      out[name] = {};
+      for (var i = 0; i < want.length; i++) {
+        var nm = byMidi[want[i]], buf = await ctx.decodeAudioData(dataUriToBuf(D[name][nm]));
+        var x = buf.getChannelData(0), lim = Math.min(x.length, Math.floor(0.11 * buf.sampleRate)), mk = 0;
+        for (var j = 1; j < lim; j++) if (Math.abs(x[j]) > Math.abs(x[mk])) mk = j;   // 定位脈衝
+        var st = mk / buf.sampleRate + D.gap, q = D.m[name][nm];
+        out[name][want[i]] = { buf: buf, start: st, ls: st + q[0], le: st + q[1], tune: WIND.tune * Math.pow(2, -q[2] / 1200) };
+      }
+    }
+    return out;
+  }
+  /* 抖音曲線（每週期 12 點）→ 循環緩衝區，播放速度 1 時每秒 10 次 */
+  function strVib(ctx, curve) {
+    var up = 68, n = curve.length, b = ctx.createBuffer(1, n * up, 8160), d = b.getChannelData(0);
+    for (var i = 0; i < n; i++) for (var j = 0; j < up; j++) {
+      var f = j / up, a = curve[(i + n - 1) % n], p = curve[i], q = curve[(i + 1) % n], r = curve[(i + 2) % n];
+      d[i * up + j] = p + 0.5 * f * (q - a + f * (2 * a - 5 * p + 4 * q - r + f * (3 * (p - q) + r - a)));
+    }
+    return b;
+  }
+  function StringVoice(ctx, tone, sets) {
+    this.ctx = ctx; this.tone = tone; this.sets = sets; this.T = STR[tone];
+    this.playing = []; this.queue = []; this.last = []; this.turn = 0; this.lifts = {};
+  }
+  StringVoice.prototype.stop = function (fade) {
+    this.queue = []; this.last = [];
+    SalamanderPiano.prototype.stop.call(this, fade);
+  };
+  /* 只播某一個聲部的樂器（介面與鋼琴相同） */
+  StringVoice.prototype.part = function (v) {
+    var self = this;
+    return { __kit: this.tone, play: function (m, w, o) { return self.play(m, w, Object.assign({}, o, { v: v })); }, stop: function (f) { self.stop(f); } };
+  };
+  /* 共用的輸出：明亮度 → 原音＋殘響。換 context 或換輸出時重建 */
+  StringVoice.prototype._bus = function () {
+    var ctx = this.ctx, out = outputFor(ctx), b = this.bus;
+    if (b && b.ctx === ctx && b.out === out) return b.node;
+    var g = ctx.createGain(), sh = ctx.createBiquadFilter(), cv = ctx.createConvolver(), wet = ctx.createGain();
+    g.gain.value = dbGain(this.T.vol) * STR_LEVEL;
+    sh.type = 'highshelf'; sh.frequency.value = STR_BRIGHT_HZ; sh.gain.value = this.T.bright;
+    cv.normalize = false; cv.buffer = roomIR(ctx, this.T.revT); wet.gain.value = this.T.rev;
+    g.connect(sh); sh.connect(out); sh.connect(cv); cv.connect(wet); wet.connect(out);
+    this.bus = { ctx: ctx, out: out, node: g }; this.vib = null;
+    return g;
+  };
+  /* 濾波後響度少多少 dB，就補多少（用取樣的泛音能量算） */
+  StringVoice.prototype._lift = function (set, key, midi, soft) {
+    var T = this.T, h = (strData(this.tone).harm[set] || {})[key], id = set + midi;
+    if (!h || (!T.flat && !soft)) return 0;
+    if (this.lifts[id] != null) return this.lifts[id];
+    var n = h.length, f0 = 442 * Math.pow(2, (midi - 69) / 12), f = new Float32Array(n), a = new Float32Array(n), b = new Float32Array(n), ph = new Float32Array(n), all = 0, br = 0, both = 0;
+    for (var i = 0; i < n; i++) f[i] = Math.min(20000, f0 * (i + 1));
+    var q = this.ctx.createBiquadFilter(); q.type = 'highshelf';
+    q.frequency.value = STR_SOFT_HZ; q.gain.value = -soft; q.getFrequencyResponse(f, a, ph);
+    q = this.ctx.createBiquadFilter(); q.type = 'highshelf';
+    q.frequency.value = STR_BRIGHT_HZ; q.gain.value = T.bright; q.getFrequencyResponse(f, b, ph);
+    for (i = 0; i < n; i++) { all += h[i]; br += h[i] * b[i] * b[i]; both += h[i] * a[i] * a[i] * b[i] * b[i]; }
+    var trim = ((T.trim || {})[set] || {})[key] || 0;
+    return (this.lifts[id] = 10 * Math.log10((T.flat ? all : br) / both) + (T.flat ? trim : 0));
+  };
+  StringVoice.prototype.play = function (midi, when, opts) {
+    opts = opts || {};
+    var t = (when == null) ? this.ctx.currentTime : when, dur = opts.full || opts.duration || 3.3, self = this;
+    this.queue.push({ midi: midi, t: t, end: t + dur, v: opts.v || 0 });
+    markBusy(this.ctx, t + dur + this.T.rel * 1.4 + this.T.revT);
+    noteEnd(this.ctx, t + dur + RELEASE);
+    if (this.queue.length === 1) Promise.resolve().then(function () { self.flush(); });   // 同一輪排進來的音一起處理，才知道前後音
+    return null;
+  };
+  StringVoice.prototype.flush = function () {
+    var q = this.queue, self = this; this.queue = [];
+    [0, 1, 2, 3].forEach(function (v) {
+      var L = q.filter(function (n) { return n.v === v; }).sort(function (a, b) { return a.t - b.t; });
+      L.forEach(function (n, k) {
+        var nx = L[k + 1], pv = L[k - 1];
+        if (nx && nx.t < n.end) n.end = Math.max(n.t + 0.02, nx.t);   // 同一聲部一次一個音
+        n.to = !!nx && nx.midi !== n.midi && nx.t - n.end < 0.03;
+        n.from = !!pv && pv.to;
+      });
+      if (!L.length) return;
+      var old = self.last[v]; self.last[v] = L[L.length - 1];
+      if (old && old.end > L[0].t && old.node && self.playing.indexOf(old.node) >= 0) {   // 上一輪還在響：在新音開始時收掉
+        try { old.node.__fg.gain.setTargetAtTime(0, Math.max(self.ctx.currentTime, L[0].t), 0.03); old.node.stop(Math.max(self.ctx.currentTime, L[0].t) + 0.25); } catch (e) {}
+      }
+      L.forEach(function (n) { self._note(n); });
+    });
+  };
+  StringVoice.prototype._note = function (n) {
+    var ctx = this.ctx, T = this.T, G = T[T.grp[n.v]], name = T.sets[n.v], set = this.sets[name], keys = Object.keys(set).map(Number);
+    if (!keys.length) return;
+    var key = strNearest(keys, n.midi), s = set[key], soft = G.T || 0, bus = this._bus();
+    var t = Math.max(ctx.currentTime, n.t - (n.from ? T.ov / 2 : 0)), dur = n.end - n.t;
+    var src = ctx.createBufferSource(), gi = ctx.createGain(), go = ctx.createGain(), fg = ctx.createGain(), vg = ctx.createGain();
+    src.buffer = s.buf; src.loop = true; src.loopStart = s.ls; src.loopEnd = s.le;
+    src.playbackRate.value = Math.pow(2, (n.midi - key) / 12) * s.tune;
+    vg.gain.value = dbGain(G.V + this._lift(name, key, n.midi, soft));
+    var atk = Math.min(n.from ? T.ov : T.atk, dur * 0.5), out, end;
+    gi.gain.setValueAtTime(0, t); gi.gain.setValueCurveAtTime(fadeCurve(Math.sin, 1), t, atk);
+    out = Math.max(t + atk + 0.001, n.to ? n.end - T.ov / 2 : n.end - Math.min(0.04, dur * 0.06));
+    go.gain.setValueAtTime(1, out);
+    if (n.to) { go.gain.setValueCurveAtTime(fadeCurve(Math.cos, 1), out, T.ov); end = out + T.ov; }
+    else { go.gain.setTargetAtTime(0, out, T.rel / 5); end = out + T.rel * 1.4; }
+    src.connect(gi); gi.connect(go); go.connect(fg);
+    if (soft) { var sf = ctx.createBiquadFilter(); sf.type = 'highshelf'; sf.frequency.value = STR_SOFT_HZ; sf.gain.value = -soft; fg.connect(sf); sf.connect(vg); }
+    else fg.connect(vg);
+    vg.connect(bus);
+    if (G.D) {
+      if (!this.vib) this.vib = {};
+      var g = T.grp[n.v], self0 = this;
+      if (!this.vib[g]) this.vib[g] = strData(this.tone).vib[g].map(function (c) { return strVib(self0.ctx, c); });
+      var L = this.vib[g], lfo = ctx.createBufferSource(), env = ctx.createGain(), depth = ctx.createGain(), on = G.O * (n.from ? 0.4 : 1);
+      lfo.buffer = L[this.turn++ % L.length]; lfo.loop = true; lfo.playbackRate.value = G.R / 10;
+      depth.gain.value = src.playbackRate.value * Math.LN2 / 1200 * G.D;
+      env.gain.setValueAtTime(0, t); env.gain.setValueAtTime(0, t + on); env.gain.linearRampToValueAtTime(1, t + on + 0.3);
+      lfo.connect(env); env.connect(depth); depth.connect(src.playbackRate);
+      lfo.start(t, (this.turn * 0.37) % 1); lfo.stop(end + 0.02);
+    }
+    /* 相連的音跳過一點弓頭；女低、男高從稍後的位置開始，避免和女高同一個取樣互相抵消 */
+    src.start(t, s.start + (n.from ? 0.12 : 0) + [0, 0.31, 0.17, 0][n.v]); src.stop(end + 0.02);
+    src.__fg = fg; src.__t = t; n.node = src;
+    var self = this; this.playing.push(src);
+    src.onended = function () { var i = self.playing.indexOf(src); if (i >= 0) self.playing.splice(i, 1); };
+  };
+  /* 練習頁用：tone＝'strsec'／'strsolo'／'strings' */
+  async function loadStrings(ctx, tone) {
+    var v = new StringVoice(ctx, tone, await strSets(ctx, tone));
+    v.__kit = tone;
+    return v;
+  }
+
+  /* 練習頁的音色設定（各頁分開記）：'piano'、'winds'／'strings'（單旋律等）或 'organ'／'strsec'／'strsolo'（四部和聲、聖詠和聲） */
   var TIMBRE_KEY = 'earTrainer.settings.timbre.';
-  function okTimbre(v) { return (v === 'winds' || v === 'organ') ? v : 'piano'; }
+  function okTimbre(v) { return (v === 'winds' || v === 'organ' || isStr(v)) ? v : 'piano'; }
   function getTimbre(page) {
     try { return okTimbre(localStorage.getItem(TIMBRE_KEY + page)); } catch (e) { return 'piano'; }
   }
@@ -647,7 +829,7 @@
      所以 Salamander 已解碼的取樣直接沿用，不必重新解碼，幾乎不用等。
      ⚠ soundfont-player 的音色在內部綁死原本的 context，搬不過去 → 回傳 false，由頁面重新載入。 */
   function rebind(inst, ctx) {
-    if (!inst || !ctx || !(inst instanceof SalamanderPiano || inst instanceof WindVoice)) return false;
+    if (!inst || !ctx || !(inst instanceof SalamanderPiano || inst instanceof WindVoice || inst instanceof StringVoice)) return false;
     try { inst.stop(0); } catch (e) {}    // 舊 context 上凍住的音符一併取消（立刻停止，不淡出）
     inst.ctx = ctx; dbg.ctx = ctx;
     return true;
@@ -759,6 +941,7 @@
     var kit = opts.kit || currentKit();
     var tail = 1.0;                       // 尾端留一點空間給最後一個音的 release
     if (events.some(function (e) { return e.inst === 'flute' || e.inst === 'bassoon'; })) tail += WIND.revTime;   // 管樂多留殘響尾巴
+    events.forEach(function (e) { if (isStr(e.inst)) tail = Math.max(tail, 1 + STR[e.inst].revT); });
     var total = 0;
     events.forEach(function (e) {
       var end = (e.type === 'click')
@@ -792,6 +975,15 @@
       var ov = new WindVoice(ctx, await windSet(ctx, 'organ', orgEv.map(function (e) { return e.midi; })), { release: ORGAN.release, reverb: ORGAN.reverb });
       orgEv.forEach(function (e) { ov.play(e.midi, e.time || 0, { duration: e.duration, gain: e.gain }); });
       events = events.filter(function (e) { return e.inst !== 'organ'; });
+    }
+    /* v118：弦樂 */
+    for (var tone in STR) {
+      var strEv = events.filter(function (e) { return e.inst === tone; });
+      if (!strEv.length) continue;
+      var sv = new StringVoice(ctx, tone, await strSets(ctx, tone, strEv));
+      strEv.forEach(function (e) { sv.play(e.midi, e.time || 0, e); });
+      sv.flush();
+      events = events.filter(function (e) { return e.inst !== tone; });
     }
     /* v110：標了 inst（'flute'／'bassoon'）的音用管樂音色，殘響與練習頁相同 */
     var windEv = events.filter(function (e) { return e.inst === 'flute' || e.inst === 'bassoon'; });
@@ -938,6 +1130,9 @@
     renderOffline: renderOffline,
     loadWinds: loadWinds,
     loadOrgan: loadOrgan,
+    loadStrings: loadStrings,
+    isStrings: isStr,
+    stringParams: STR,
     organParams: ORGAN,
     setC5Balance: setC5Balance,
     c5Lift: c5Lift,

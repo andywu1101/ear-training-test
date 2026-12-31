@@ -96,6 +96,7 @@
   .switch-group{ display:flex; flex-direction: column; gap: 8px; }
   .switch-group-label{ font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); letter-spacing: 0.04em; font-weight: 700; }
   .switch-btns{ display:flex; gap: 8px; flex-wrap: wrap; }
+  .timbre-cat { flex: 0 0 100%; font-size: 12px; opacity: .7; margin-top: 4px; }   /* v118：音色分類的小標 */
   .mode-btn{ font-family: var(--font-body); font-size: 13px; font-weight: 600; padding: 9px 15px; border-radius: 10px; background: transparent; border: 1px solid var(--panel-border); color: var(--ink-soft); cursor:pointer; transition: all 0.15s ease; }
   .mode-btn:hover{ border-color: var(--accent-line); color: var(--ink); }
   .mode-btn.active{ background: var(--ink); border-color: var(--ink); color: var(--panel); }
@@ -324,6 +325,9 @@
         <div class="switch-btns" id="fpt-timbreSwitch">
           <button class="mode-btn active" data-timbre="piano">鋼琴</button>
           <button class="mode-btn" data-timbre="organ">管風琴</button>
+          <span class="timbre-cat">弦樂器</span>
+          <button class="mode-btn" data-timbre="strsec">弦樂合奏</button>
+          <button class="mode-btn" data-timbre="strsolo">弦樂四重奏</button>
         </div>
       </div>
     </div>
@@ -715,35 +719,41 @@ function showPage(pageId) {
   }
   /* 上方三聲部與標準音 A */
   function upperGain(kit) { return (kit === 'salamander') ? 3.5 * C5_TRIM : 3.5; }
-  function exportKit() { if (useOrgan()) return 'organ'; try { return PianoEngine.currentKit(); } catch (e) { return null; } }
+  function exportKit() { if (useOrgan()) return 'organ'; if (useStrings()) return useStrings(); try { return PianoEngine.currentKit(); } catch (e) { return null; } }
   /* ===== v111：管風琴音色 =====
      設定頁選「管風琴」才載入（約 1.5 MB），各頁分開記。練習、解答、錯題本、導出、標準音 A 都跟著；模擬測驗一律鋼琴。
      導出 mp3 的事件標上 inst＝'organ'，PianoEngine.renderOffline 會用同樣的音色。 */
   const TIMBRE_PAGE = 'fourpart', ORG_BASS = Math.pow(10, 4 / 20);
   let organInst = null, organLoading = null, timbreOverride = null;   // timbreOverride：出考卷算某一題的音檔時，用那一題自己記的音色
-  function useOrgan(){ if(timbreOverride) return timbreOverride === 'organ'; return !(window.EXAM && window.EXAM.isExamMode && window.EXAM.isExamMode()) && !!(window.PianoEngine && PianoEngine.getTimbre) && PianoEngine.getTimbre(TIMBRE_PAGE) === 'organ'; }
-  function curInst(){ return (useOrgan() && organInst) ? organInst : pianoInst; }
-  function orgMark(ev){ if(ev && exportKit() === 'organ') ev.forEach(e => { if(e && e.midi != null) e.inst = 'organ'; }); return ev; }
+  function curTimbre() { if (timbreOverride) return timbreOverride; return !(window.EXAM && window.EXAM.isExamMode && window.EXAM.isExamMode()) && window.PianoEngine && PianoEngine.getTimbre ? PianoEngine.getTimbre(TIMBRE_PAGE) : 'piano'; }
+  function useOrgan() { return curTimbre() === 'organ'; }
+  /* v118：弦樂合奏（strsec）、弦樂四重奏（strsolo）。播放時要多給 v（聲部 0～3＝女高、女低、男高、男低）和 full（音的完整長度），音量由 PianoEngine 決定 */
+  const strInst = {};
+  function useStrings() { const t = curTimbre(); return (t === 'strsec' || t === 'strsolo') ? t : null; }
+  function okTimbre(t) { return (t === 'organ' || t === 'strsec' || t === 'strsolo') ? t : 'piano'; }   // 舊題目沒有記＝鋼琴
+  function curInst() { const st = useStrings(); if (st && strInst[st]) return strInst[st]; return (useOrgan() && organInst) ? organInst : pianoInst; }
+  function orgMark(ev){ const k = useOrgan() ? 'organ' : useStrings(); if(ev && k) ev.forEach(e => { if(e && e.midi != null) e.inst = k; }); return ev; }
   function loadOrgan(){
-    if(!useOrgan() || organInst || !PianoEngine.loadOrgan) return Promise.resolve();
+    const st = useStrings();
+    if (!(st ? !strInst[st] : useOrgan() && !organInst)) return Promise.resolve();
     if(organLoading) return organLoading;
     const ctx = ensureAudio(); if(!ctx) return Promise.resolve();
     const b = document.getElementById('loadingBanner');
-    if(b){ b.style.display = ''; b.textContent = '⛪ 正在載入管風琴音色…'; }
-    organLoading = PianoEngine.loadOrgan(ctx).then(o => { organInst = o; })
-      .catch(() => { if(b) b.textContent = '⚠️ 管風琴音色載入失敗，先用鋼琴播放'; })
-      .then(() => { organLoading = null; setTimeout(() => { if(b && pianoInst && !organLoading) b.style.display = 'none'; }, organInst ? 0 : 2500); fptModule.updatePlayBtns(); });
+    if(b){ b.style.display = ''; b.textContent = st ? '🎻 正在載入弦樂音色…' : '⛪ 正在載入管風琴音色…'; }
+    organLoading = (st ? PianoEngine.loadStrings(ctx, st).then(o => { strInst[st] = o; }) : PianoEngine.loadOrgan(ctx).then(o => { organInst = o; }))
+      .catch(() => { if(b) b.textContent = '⚠️ ' + (st ? '弦樂' : '管風琴') + '音色載入失敗，先用鋼琴播放'; })
+      .then(() => { organLoading = null; setTimeout(() => { if(b && pianoInst && !organLoading) b.style.display = 'none'; }, (st ? strInst[st] : organInst) ? 0 : 2500); fptModule.updatePlayBtns(); if ((st ? strInst[st] : organInst) && curTimbre() !== (st || 'organ')) loadOrgan(); });
     return organLoading;
   }
   function initTimbreSwitch(id){
     const box = document.getElementById(id); if(!box || !window.PianoEngine || !PianoEngine.getTimbre) return;
-    const cur = PianoEngine.getTimbre(TIMBRE_PAGE) === 'organ' ? 'organ' : 'piano';
+    const cur = okTimbre(PianoEngine.getTimbre(TIMBRE_PAGE));
     box.querySelectorAll('.mode-btn').forEach(b => {
       b.classList.toggle('active', b.dataset.timbre === cur);
       b.onclick = () => {
         PianoEngine.setTimbre(TIMBRE_PAGE, b.dataset.timbre);
         box.querySelectorAll('.mode-btn').forEach(x => x.classList.toggle('active', x === b));
-        if(b.dataset.timbre === 'organ') loadOrgan();
+        if (b.dataset.timbre !== 'piano') loadOrgan();
       };
     });
   }
@@ -753,6 +763,7 @@ function showPage(pageId) {
   window.fptStopAll = function() { 
     if(pianoInst) pianoInst.stop(); 
     if(organInst){ try{ organInst.stop(); }catch(e){} }   // v111
+    Object.keys(strInst).forEach(k => { try{ strInst[k].stop(); }catch(e){} });   // v118
     clearTimers(); fptModule.isPlaying = false; fptModule.updatePlayBtns(); 
   };
   function ensureAudio(){ try{ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state!=='running') audioCtx.resume(); }catch(e){} return audioCtx; }
@@ -906,6 +917,7 @@ function showPage(pageId) {
 
     function rebindTo(c){
       if(organInst && window.PianoEngine && window.PianoEngine.rebind) window.PianoEngine.rebind(organInst, c);   // v111：管風琴也換到新的 context
+      if(window.PianoEngine && window.PianoEngine.rebind) Object.keys(strInst).forEach(k => window.PianoEngine.rebind(strInst[k], c));   // v118
       return !!(window.PianoEngine && window.PianoEngine.rebind && pianoInst && window.PianoEngine.rebind(pianoInst, c));
     }
     (function check(){
@@ -3631,10 +3643,10 @@ function showPage(pageId) {
       var t = TUNING_SEC + GAP_SEC;
       this.questionVoicings.forEach(function(v) {
         var s0 = v[0], a0 = v[1], tn = v[2], b0 = v[3];
-        ev.push({ midi: b0, time: Math.max(0, t - 0.010), duration: measureDur * 0.95, gain: bassGain(b0, exportKit()) });
-        ev.push({ midi: tn, time: t, duration: measureDur * 0.95, gain: upperGain(exportKit()) });
-        ev.push({ midi: a0, time: t, duration: measureDur * 0.95, gain: upperGain(exportKit()) });
-        ev.push({ midi: s0, time: t, duration: measureDur * 0.95, gain: upperGain(exportKit()) });
+        ev.push({ midi: b0, time: Math.max(0, t - 0.010), duration: measureDur * 0.95, v: 3, full: measureDur, gain: bassGain(b0, exportKit()) });
+        ev.push({ midi: tn, time: t, duration: measureDur * 0.95, v: 2, full: measureDur, gain: upperGain(exportKit()) });
+        ev.push({ midi: a0, time: t, duration: measureDur * 0.95, v: 1, full: measureDur, gain: upperGain(exportKit()) });
+        ev.push({ midi: s0, time: t, duration: measureDur * 0.95, v: 0, full: measureDur, gain: upperGain(exportKit()) });
         t += measureDur;
       });
       return orgMark(ev);
@@ -3665,10 +3677,10 @@ function showPage(pageId) {
       var t = TUNING_SEC + GAP_SEC;
       (item.questionVoicings || []).forEach(function(v){
         var s0 = v[0], a0 = v[1], tn = v[2], b0 = v[3];
-        ev.push({ midi: b0, time: Math.max(0, t - 0.010), duration: measureDur * 0.95, gain: bassGain(b0, exportKit()) });
-        ev.push({ midi: tn, time: t, duration: measureDur * 0.95, gain: upperGain(exportKit()) });
-        ev.push({ midi: a0, time: t, duration: measureDur * 0.95, gain: upperGain(exportKit()) });
-        ev.push({ midi: s0, time: t, duration: measureDur * 0.95, gain: upperGain(exportKit()) });
+        ev.push({ midi: b0, time: Math.max(0, t - 0.010), duration: measureDur * 0.95, v: 3, full: measureDur, gain: bassGain(b0, exportKit()) });
+        ev.push({ midi: tn, time: t, duration: measureDur * 0.95, v: 2, full: measureDur, gain: upperGain(exportKit()) });
+        ev.push({ midi: a0, time: t, duration: measureDur * 0.95, v: 1, full: measureDur, gain: upperGain(exportKit()) });
+        ev.push({ midi: s0, time: t, duration: measureDur * 0.95, v: 0, full: measureDur, gain: upperGain(exportKit()) });
         t += measureDur;
       });
       AudioExport.exportEvents(orgMark(ev), '四部和聲', {
@@ -3804,21 +3816,21 @@ function showPage(pageId) {
       this.questionVoicings.forEach((v) => {
         let [s, a, tn, b] = v;
         if (modeStr === 'block') {
-            curInst().play(b, t - 0.010, { duration: measureDur * 0.95, gain: bassGain(b, curInst().__kit) });
-            curInst().play(tn, t, { duration: measureDur * 0.95, gain: upperGain(curInst().__kit) });
-            curInst().play(a, t, { duration: measureDur * 0.95, gain: upperGain(curInst().__kit) });
-            curInst().play(s, t, { duration: measureDur * 0.95, gain: upperGain(curInst().__kit) });
+            curInst().play(b, t - 0.010, { duration: measureDur * 0.95, v: 3, full: measureDur, gain: bassGain(b, curInst().__kit) });
+            curInst().play(tn, t, { duration: measureDur * 0.95, v: 2, full: measureDur, gain: upperGain(curInst().__kit) });
+            curInst().play(a, t, { duration: measureDur * 0.95, v: 1, full: measureDur, gain: upperGain(curInst().__kit) });
+            curInst().play(s, t, { duration: measureDur * 0.95, v: 0, full: measureDur, gain: upperGain(curInst().__kit) });
         } else if (modeStr === 'arpeggio') {
-            curInst().play(b, t, { duration: measureDur, gain: bassGain(b, curInst().__kit) });
-            curInst().play(tn, t + 0.3, { duration: measureDur - 0.3, gain: upperGain(curInst().__kit) });
-            curInst().play(a, t + 0.6, { duration: measureDur - 0.6, gain: upperGain(curInst().__kit) });
-            curInst().play(s, t + 0.9, { duration: measureDur - 0.9, gain: upperGain(curInst().__kit) });
+            curInst().play(b, t, { duration: measureDur, v: 3, full: measureDur, gain: bassGain(b, curInst().__kit) });
+            curInst().play(tn, t + 0.3, { duration: measureDur - 0.3, v: 2, full: measureDur - 0.3, gain: upperGain(curInst().__kit) });
+            curInst().play(a, t + 0.6, { duration: measureDur - 0.6, v: 1, full: measureDur - 0.6, gain: upperGain(curInst().__kit) });
+            curInst().play(s, t + 0.9, { duration: measureDur - 0.9, v: 0, full: measureDur - 0.9, gain: upperGain(curInst().__kit) });
             
             let remDur = Math.max(0.5, measureDur - 1.2);
-            curInst().play(b, t + 1.2 - 0.010, { duration: remDur * 0.95, gain: bassGain(b, curInst().__kit) });
-            curInst().play(tn, t + 1.2, { duration: remDur * 0.95, gain: upperGain(curInst().__kit) });
-            curInst().play(a, t + 1.2, { duration: remDur * 0.95, gain: upperGain(curInst().__kit) });
-            curInst().play(s, t + 1.2, { duration: remDur * 0.95, gain: upperGain(curInst().__kit) });
+            curInst().play(b, t + 1.2 - 0.010, { duration: remDur * 0.95, v: 3, full: remDur, gain: bassGain(b, curInst().__kit) });
+            curInst().play(tn, t + 1.2, { duration: remDur * 0.95, v: 2, full: remDur, gain: upperGain(curInst().__kit) });
+            curInst().play(a, t + 1.2, { duration: remDur * 0.95, v: 1, full: remDur, gain: upperGain(curInst().__kit) });
+            curInst().play(s, t + 1.2, { duration: remDur * 0.95, v: 0, full: remDur, gain: upperGain(curInst().__kit) });
         }
         t += measureDur;
       });
@@ -3847,21 +3859,21 @@ function showPage(pageId) {
         item.questionVoicings.forEach((v) => {
             let [s, a, tn, b] = v;
             if (modeStr === 'block') {
-                curInst().play(b, t - 0.010, { duration: measureDur * 0.95, gain: bassGain(b, curInst().__kit) });
-                curInst().play(tn, t, { duration: measureDur * 0.95, gain: upperGain(curInst().__kit) });
-                curInst().play(a, t, { duration: measureDur * 0.95, gain: upperGain(curInst().__kit) });
-                curInst().play(s, t, { duration: measureDur * 0.95, gain: upperGain(curInst().__kit) });
+                curInst().play(b, t - 0.010, { duration: measureDur * 0.95, v: 3, full: measureDur, gain: bassGain(b, curInst().__kit) });
+                curInst().play(tn, t, { duration: measureDur * 0.95, v: 2, full: measureDur, gain: upperGain(curInst().__kit) });
+                curInst().play(a, t, { duration: measureDur * 0.95, v: 1, full: measureDur, gain: upperGain(curInst().__kit) });
+                curInst().play(s, t, { duration: measureDur * 0.95, v: 0, full: measureDur, gain: upperGain(curInst().__kit) });
             } else if (modeStr === 'arpeggio') {
-                curInst().play(b, t, { duration: measureDur, gain: bassGain(b, curInst().__kit) });
-                curInst().play(tn, t + 0.3, { duration: measureDur - 0.3, gain: upperGain(curInst().__kit) });
-                curInst().play(a, t + 0.6, { duration: measureDur - 0.6, gain: upperGain(curInst().__kit) });
-                curInst().play(s, t + 0.9, { duration: measureDur - 0.9, gain: upperGain(curInst().__kit) });
+                curInst().play(b, t, { duration: measureDur, v: 3, full: measureDur, gain: bassGain(b, curInst().__kit) });
+                curInst().play(tn, t + 0.3, { duration: measureDur - 0.3, v: 2, full: measureDur - 0.3, gain: upperGain(curInst().__kit) });
+                curInst().play(a, t + 0.6, { duration: measureDur - 0.6, v: 1, full: measureDur - 0.6, gain: upperGain(curInst().__kit) });
+                curInst().play(s, t + 0.9, { duration: measureDur - 0.9, v: 0, full: measureDur - 0.9, gain: upperGain(curInst().__kit) });
                 
                 let remDur = Math.max(0.5, measureDur - 1.2);
-                curInst().play(b, t + 1.2 - 0.010, { duration: remDur * 0.95, gain: bassGain(b, curInst().__kit) });
-                curInst().play(tn, t + 1.2, { duration: remDur * 0.95, gain: upperGain(curInst().__kit) });
-                curInst().play(a, t + 1.2, { duration: remDur * 0.95, gain: upperGain(curInst().__kit) });
-                curInst().play(s, t + 1.2, { duration: remDur * 0.95, gain: upperGain(curInst().__kit) });
+                curInst().play(b, t + 1.2 - 0.010, { duration: remDur * 0.95, v: 3, full: remDur, gain: bassGain(b, curInst().__kit) });
+                curInst().play(tn, t + 1.2, { duration: remDur * 0.95, v: 2, full: remDur, gain: upperGain(curInst().__kit) });
+                curInst().play(a, t + 1.2, { duration: remDur * 0.95, v: 1, full: remDur, gain: upperGain(curInst().__kit) });
+                curInst().play(s, t + 1.2, { duration: remDur * 0.95, v: 0, full: remDur, gain: upperGain(curInst().__kit) });
             }
             t += measureDur;
         });
@@ -4188,7 +4200,7 @@ function showPage(pageId) {
   let makerHw = false;
   function makerOffer(){
     const m = fptModule, data = makerData(m);
-    const snap = { keyPref: m.keyPref, bars: m.bars, bpm: m.bpm, levelId: m.curLevel.id, hw: makerHw, timbre: useOrgan() ? 'organ' : 'piano' };
+    const snap = { keyPref: m.keyPref, bars: m.bars, bpm: m.bpm, levelId: m.curLevel.id, hw: makerHw, timbre: okTimbre(curTimbre()) };
     data.hw = makerHw; data.timbre = snap.timbre;   // v111：每一題記住出題當下的音色
     if(window.parent && window.parent.__makerOffer) window.parent.__makerOffer({ type: 'fourpart', data: data, snapshot: snap, title: makerTitle(data) });
   }
@@ -4205,7 +4217,7 @@ function showPage(pageId) {
       const lv = LEVELS.find(l => l.id === snap.levelId) || LEVELS[0];
       const d = makerWith({ keyPref: snap.keyPref, bars: snap.bars, bpm: snap.bpm, curLevel: lv }, function(m){ m.generateQuestion(); return makerData(m); });
       d.hw = !!snap.hw;   // v109：重抽、套用模板沿用作答卷樣式
-      d.timbre = snap.timbre === 'organ' ? 'organ' : 'piano';   // v111：舊題目沒有記＝鋼琴
+      d.timbre = okTimbre(snap.timbre);
       return d;
     },
     /* 譜例：用本頁解答的繪譜畫在畫面外（同 exportSheet），交給 MusicXML 記錄器 */
@@ -4227,7 +4239,7 @@ function showPage(pageId) {
       return { key: data.keyObj.name.replace(' ', '') + '：', numerals: data.questionSeq.map(sym => displayChord(sym, data.keyObj.isMin) || '') };
     },
     events: function(data){
-      timbreOverride = (data && data.timbre === 'organ') ? 'organ' : 'piano';   // v111：用那一題自己記的音色
+      timbreOverride = okTimbre(data && data.timbre);   // v111：用那一題自己記的音色
       try { return makerWith({ questionVoicings: data.questionVoicings, bpm: data.bpm }, function(m){ return m.buildExportEvents(); }); }
       finally { timbreOverride = null; }
     }

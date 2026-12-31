@@ -523,7 +523,7 @@
      版本標題用工具版號（v1～v7 是上線前的內部版本，從 v8 正式登場開始；v10 涵蓋 App v.110～v.115）。
      按「出題工具 vN」打開；版本更新後第一次進入會自動跳出一次（記在 earTrainer.maker.logSeen）。
      新增：在最下面加一筆，並把 MAKER_LOG_VER 與 index.html 兩處「出題工具 vN」一起改。 */
-  var MAKER_LOG_VER = 'v12';
+  var MAKER_LOG_VER = 'v13';
   var MAKER_LOG = [
     { v: 'v8', items: [
       '全新登場！贊助者專屬工具「音聽出考卷」：音程、和絃、節奏、單旋律、兩聲部、找錯音、音堆、四部和聲一鍵出考卷',
@@ -556,6 +556,9 @@
       '兩聲部新增難易度',
       '手機版編輯譜例版面最佳化',
       '電腦版浮動鍵盤預設加高'
+    ] },
+    { v: 'v13', items: [
+      '新增弦樂音色：四部和聲、聖詠和聲可選弦樂合奏、弦樂四重奏；單旋律、兩聲部、音高辨認可選小提琴／大提琴'
     ] }
   ];
   function showMakerLog() {
@@ -580,7 +583,7 @@
     [['分頁與排版', ['「標準／濃縮／更緊」調整整份的大小與間距', '拖動換頁線改換頁位置；「＋ 在這裡換頁」新增換頁；「↺ 復原」回到自動', '預覽時每頁上方的「− ＋ ↺」微調這頁的間距', '放不下時會提示還差幾 mm']],
      ['預覽與匯出', ['「預覽作答卷／預覽解答」切換，可縮放', '「📤 匯出」：PDF、列印、mp3、譜例影片、考卷檔；檔名用考卷標題']]],
     [['模板與我的考卷', ['「📋 套用模板」：考大學檔、考高中檔，或自訂模板', '「📁 我的考卷」：存檔、另存新考卷、複製、改名、匯入／匯出檔案']],
-     ['其他', ['每題可選擇音色', '「喇叭喚醒」（小耳朵）避免藍牙喇叭待機，吃掉題目開頭', '點「出題工具 v12」查看更新日誌']]]
+     ['其他', ['每題可選擇音色', '「喇叭喚醒」（小耳朵）避免藍牙喇叭待機，吃掉題目開頭', '點「出題工具 v13」查看更新日誌']]]
   ];
   var helpAt = 0;
   function helpShow(i) {
@@ -963,8 +966,8 @@
         }
         /* v110.1：單旋律、兩聲部、找錯音的音色（每一題自己記；沒有記的舊題目＝鋼琴）。只影響播放與 mp3，譜例不變；存模板時一起記住 */
         /* v111：四部和聲、聖詠和聲的音色（鋼琴／管風琴），做法相同 */
-        var TIMBRES = (it.type === 'melody' || it.type === 'twopart' || it.type === 'pitcherr') ? [['piano', '鋼琴'], ['winds', '長笛／低音管']]
-                    : (it.type === 'fourpart' || it.type === 'chorale') ? [['piano', '鋼琴'], ['organ', '管風琴']] : null;
+        var TIMBRES = (it.type === 'melody' || it.type === 'twopart' || it.type === 'pitcherr') ? [['piano', '鋼琴'], ['winds', '長笛／低音管', '管樂器'], ['strings', '小提琴／大提琴', '弦樂器']]
+                    : (it.type === 'fourpart' || it.type === 'chorale') ? [['piano', '鋼琴'], ['organ', '管風琴'], ['strsec', '弦樂合奏', '弦樂器'], ['strsolo', '弦樂四重奏', '弦樂器']] : null;   // 第三欄＝分類（v118）
         /* v.116 首音提示（單旋律、兩聲部；只影響作答卷） */
         if (HINTABLE[it.type]) {
           var hs = document.createElement('span'); hs.className = 'seg it-seg'; hs.title = '首音提示（作答卷第一個音畫虛線符頭）';
@@ -985,7 +988,15 @@
           var ts = document.createElement('label'); ts.className = 'it-ins'; ts.title = '樂器（只影響播放與 mp3）';
           var tl = document.createElement('span'); tl.textContent = '樂器：' + nameT(curT()) + ' ▾';
           var tsel = document.createElement('select');
-          TIMBRES.forEach(function (o2) { var op = document.createElement('option'); op.value = o2[0]; op.textContent = o2[1]; tsel.appendChild(op); });
+          TIMBRES.forEach(function (o2) {
+            var op = document.createElement('option'); op.value = o2[0]; op.textContent = o2[1];
+            var box = tsel, last = tsel.lastElementChild;
+            if (o2[2]) {
+              if (last && last.label === o2[2]) box = last;
+              else { box = document.createElement('optgroup'); box.label = o2[2]; tsel.appendChild(box); }
+            }
+            box.appendChild(op);
+          });
           tsel.value = curT();
           tsel.onchange = function () {
             var v = tsel.value; if (v === curT()) return;

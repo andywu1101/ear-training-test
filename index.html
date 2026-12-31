@@ -326,6 +326,16 @@ window.addEventListener('appinstalled', function(){
   .opt-item.on .opt-name{ font-weight:600; color:var(--accent); }
   .opt-sub{ display:block; font-size:12px; color:var(--ink-soft); margin-top:2px; line-height:1.6; }
   .set-toast{ font-size:12.5px; color:var(--correct); margin:12px 0 0; min-height:19px; }
+  .src-list{ margin:0; }
+  .src-row{ display:grid; grid-template-columns:104px 1fr; gap:4px 16px; padding:12px 0; border-top:1px solid var(--panel-border); }
+  .src-row:first-child{ border-top:0; padding-top:0; }
+  .src-row dt{ font-size:14px; font-weight:700; color:var(--ink); }
+  .src-row dt small{ display:block; font-size:11.5px; font-weight:400; color:var(--ink-soft); line-height:1.5; margin-top:2px; }
+  .src-row dd{ margin:0; font-size:12.5px; color:var(--ink-soft); line-height:1.6; }
+  .src-row dd b{ display:block; font-size:13.5px; font-weight:600; color:var(--ink); }
+  .src-row dd span{ display:block; }
+  .src-row dd a{ color:var(--accent); }
+  .src-thanks{ font-size:13px; line-height:1.8; color:var(--ink); margin:4px 0 0; padding-top:14px; border-top:1px solid var(--panel-border); }
   .set-credit{ font-size:11.5px; color:var(--ink-soft); line-height:1.7; margin:10px 0 0;
         padding-top:10px; border-top:1px solid var(--hairline); }
   /* 導入及導出紀錄 */
@@ -799,7 +809,7 @@ window.FEST = (function(){
     <div class="report-wrap"><button type="button" class="report-btn" onclick="showBackup()">💾 導入及導出紀錄</button></div>
     <div class="report-wrap" style="margin-top:22px;"><a class="report-btn" href="https://forms.gle/EdacP17KLz1VBpyE8" target="_blank" rel="noopener">🐞 回報問題或建議</a></div>
     <div class="report-wrap" style="margin-top:10px;"><button type="button" class="report-btn" onclick="showDonate(); showPanel('Sponsors');">💛 贊助者名單</button></div>
-    <p class="app-version"><button type="button" class="ver-btn" id="appVersion" onclick="showChangelog()">音樂聽力練習 v.117　·　更新日誌 ▸</button></p>
+    <p class="app-version"><button type="button" class="ver-btn" id="appVersion" onclick="showChangelog()">音樂聽力練習 v.118　·　更新日誌 ▸</button></p>
     <p style="text-align:center;margin:0"><button type="button" class="fest-menu-btn" id="festMenuBtn" onclick="showFestGreet()"></button></p>
   </div>
 
@@ -853,12 +863,21 @@ window.FEST = (function(){
         </button>
       </div>
       <p class="set-toast" id="pianoKitToast"></p>
-      <p class="set-credit">高音質音色取樣自 Yamaha C5，來源為 Alexander Holm 錄製的
-        Salamander Grand Piano (已釋出為公有領域)。<br>
-        管風琴音色取樣自 Versilian Community Sample Library (VCSL) 的 Renaissance Organ (CC0，公有領域)。<br>
-        本網站使用 Cloudflare Web Analytics 統計造訪人數，不使用 cookie、不記錄個人資料。
-        練習紀錄一律只存在你的裝置上。</p>
     </div>
+
+    <div class="hub-group">
+      <h3 class="set-title">音色來源與致謝</h3>
+      <dl class="src-list">
+        <div class="src-row"><dt>鋼琴<small>Yamaha C5</small></dt><dd><b>Salamander Grand Piano</b><span>Alexander Holm 錄製</span><span>公有領域</span></dd></div>
+        <div class="src-row"><dt>鋼琴<small>標準音色</small></dt><dd><b>Musyng Kite</b><span>MIDI.js Soundfonts 提供</span><span><a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a></span></dd></div>
+        <div class="src-row"><dt>管風琴</dt><dd><b>Renaissance Organ</b><span>Versilian Community Sample Library (VCSL)</span><span>CC0 公有領域</span></dd></div>
+        <div class="src-row"><dt>管樂器<small>長笛、低音管</small></dt><dd><b>Musical Instrument Samples</b><span>University of Iowa</span><span>無使用限制</span></dd></div>
+        <div class="src-row"><dt>弦樂器<small>小提琴、中提琴<br>大提琴</small></dt><dd><b>Sonatina Symphonic Orchestra</b><span>Mattias Westlund 製作</span><span><a href="https://creativecommons.org/licenses/sampling+/1.0/" target="_blank" rel="noopener">CC Sampling Plus 1.0</a>，經本網站調整音準、響度與音色</span></dd></div>
+      </dl>
+      <p class="src-thanks">特別感謝 Alexander Holm、Musyng Kite、Versilian Community Sample Library、University of Iowa 與 Mattias Westlund，無償分享珍貴的樂器錄音，讓學習音樂的人能聽見更真實的聲音。</p>
+    </div>
+    <p class="set-credit">本網站使用 Cloudflare Web Analytics 統計造訪人數，不使用 cookie、不記錄個人資料。
+      練習紀錄一律只存在你的裝置上。</p>
   </div>
 
   <div id="pageHub" class="page-view">
@@ -1699,6 +1718,13 @@ window.CHANGELOG = [
     '!!音聽出考卷 同步新增全新的節奏輸入法，亦可輸入音符與休止符',
     '!!音聽出考卷 兩聲部同步新增難易度',
     '!!音聽出考卷 手機版編輯譜例版面最佳化'
+  ] },
+  { v: 'v.118', items: [
+    '四部和聲、聖詠和聲新增弦樂合奏、弦樂四重奏音色，可在設定頁切換',
+    '單旋律、兩聲部、音高辨認新增小提琴／大提琴音色',
+    '音色選單依管樂器、弦樂器分類',
+    '!!贊助者版：匯出音檔與譜例影片支援弦樂音色',
+    '!!音聽出考卷 同步新增弦樂音色，每一題可各自選擇樂器'
   ] }
 ];
 
