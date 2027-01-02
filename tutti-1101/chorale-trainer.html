@@ -24,7 +24,7 @@
 <!-- 函式庫：本機優先，若本機檔案不存在則自動退回 CDN（確保永遠可用） -->
 <script src="soundfont-player.min.js"></script>
 <script>window.Soundfont||document.write('<script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"><\/script>');</script>
-<script src="piano-engine.js?v=118.1"></script>
+<script src="piano-engine.js?v=118.3"></script>
 <script src="settings-memory.js"></script>
 <script src="audio-export.js"></script>
 <script src="sheet-export.js"></script>
@@ -205,6 +205,7 @@
   }
   .kb-btn:active { transform: scale(0.95); border-color: var(--accent); }
   .kb-btn.active-toggle { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+  #btn-sev-switch:not(.active-toggle) { background: #f0eef9; border-color: #ccd; }   /* v118.4：打開時用 active-toggle 的深藍底白字 */
   .kb-btn.action-kb { background: var(--paper); color: var(--ink-soft); font-size: 12px; }
 
   /* 音高鍵盤 (低音用) */
@@ -555,7 +556,7 @@
         </div>
         <div class="ch-invn6">
         <div class="kb-row" id="kb-row-inv">
-          <button class="kb-btn" id="btn-sev-switch" style="background:#f0eef9; border-color:#ccd;">7和絃 [關]</button>
+          <button class="kb-btn" id="btn-sev-switch">7和絃 [關]</button>
           <button class="kb-btn inv-btn" data-inv="">原位</button>
           <button class="kb-btn inv-btn" id="inv-btn-1" data-inv="6">6</button>
           <button class="kb-btn inv-btn" id="inv-btn-2" data-inv="64">64</button>

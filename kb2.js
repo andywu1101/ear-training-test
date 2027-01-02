@@ -7,8 +7,9 @@
    - 跨拍的音：拼得出兩拍以上的節奏型（二分、附點二分、全音符、附點四分＋八分、八分＋附點四分）就照原樣，拼不出來就拆成連結線。
    - 一拍裡面的所有時值組合現有節奏型都表示得出來（單拍子 8 種、複拍子 32 種）。
    第二階段（v117.5，音聽出考卷）：
+   - 連結線（v.118）：作答者自己連的音各自保留、照寫的樣子記譜（拍內寫成 '2~1-1'、'6~2'）；只有跨拍自動拆開的長音算同一顆。
    - 休止符：時間軸上的 { s, len, rest:true }。相鄰的休止符記譜時合在一起，每拍各自寫（不用連結線）；單拍子整段兩拍以上照二分、附點二分、全休止（全休止只有 4/4 第 1 拍）。
-     有休止符的拍用 'r2-2' 這種寫法（音符、休止符都只能是單一時值，不能有拍內連結線；放不下就不寫入）。
+     有休止符的拍用 'r2-2' 這種寫法（每顆音符、休止符都只能是單一時值；放不下就不寫入）。
    - 弱起：'void'（整拍空）與 '_2-2' 這種不完整拍的空的部分＝voids，游標不能進去、不能寫入，轉回時照原樣保留。 */
 (function (G) {
   'use strict';
@@ -29,6 +30,19 @@
     });
     return (tableCache[key] = t);
   }
+  /* 連結線（v.118）：作答者自己連的兩顆音各自保留（前一顆 tieOut、後一顆 tieIn），照寫的樣子記譜；
+     程式自動拆開的長音（例如後半拍的四分音符）仍是同一顆，拆開的位置記在 auto（單位位置）。
+     fixTies：前後兩顆相鄰、都不是休止符、兩邊旗標都有，連結線才成立 */
+  function fixTies(notes) {
+    var s = notes.slice().sort(function (a, b) { return a.s - b.s; });
+    for (var k = 0; k < s.length; k++) {
+      var a = s[k - 1], n = s[k], ok = !!(a && a.tieOut && n.tieIn && !a.rest && !n.rest && Math.abs(a.s + a.len - n.s) < 1e-9);
+      if (a) a.tieOut = ok; n.tieIn = ok;
+    }
+    if (s.length) s[s.length - 1].tieOut = false;
+    return s;
+  }
+  function inAuto(auto, u) { return (auto || []).some(function (x) { return Math.abs(x - u) < 1e-9; }); }
   function inGray(gray, s, e) { return (gray || []).some(function (r) { return s >= r[0] - 1e-9 && e <= r[1] + 1e-9; }); }
 
   /* 依時間順序走過 seq 的每個符號：cb({ k:'note'|'rest'|'ph'|'trip', s, len, gi, j, tied }) */
@@ -47,7 +61,7 @@
         var j = 0;
         b.syms.forEach(function (sy, q) {
           if (sy.rest) cb({ k: 'rest', s: p, len: sy.len, i: i });
-          else { cb({ k: 'note', s: p, len: sy.len, gi: gi + j, i: i, tied: q === 0 && !!(i > 0 && tie[i - 1]) }); j++; }
+          else { cb({ k: 'note', s: p, len: sy.len, gi: gi + j, i: i, tied: q === 0 ? !!(i > 0 && tie[i - 1]) : (j > 0 && !!TN[j - 1]) }); j++; }
           p += sy.len;
         });
         gi += L.length; continue;
@@ -70,7 +84,7 @@
     return mergeRanges(out);
   }
   /* seq/tie/pitch → 時間軸 notes：[{ s, len, p }]、休止符 { s, len, rest:true }、三連音 { s, len:U, trip:[p,p,p], tieIn, tieOut } */
-  function toTL(seq, tie, pitch, gray, info) {
+  function toTL(seq, tie, pitch, gray, info, auto) {
     var notes = [];
     walk(seq, tie, info, function (o) {
       if (o.k === 'ph') return;
@@ -78,10 +92,11 @@
       if (o.k === 'rest') { notes.push({ s: o.s, len: o.len, rest: true }); return; }
       if (inGray(gray, o.s, o.s + o.len)) return;
       var last = notes[notes.length - 1];
-      if (o.tied && last && !last.trip && !last.rest && Math.abs(last.s + last.len - o.s) < 1e-9) last.len += o.len;
-      else notes.push({ s: o.s, len: o.len, p: pitch[o.gi] || null });
+      if (o.tied && inAuto(auto, o.s) && last && !last.trip && !last.rest && Math.abs(last.s + last.len - o.s) < 1e-9) last.len += o.len;
+      else notes.push({ s: o.s, len: o.len, p: pitch[o.gi] || null, tieIn: !!o.tied, tieOut: false });
     });
-    return notes;
+    notes.forEach(function (n, k) { if (n.tieIn && k) notes[k - 1].tieOut = true; });
+    return fixTies(notes);
   }
 
   /* 時間軸 → { seq, tie, pitch, gray, pieces }；pieces[gi]＝{ s, len, own（點這顆時游標要去的位置）, gap, ph }。
@@ -89,7 +104,7 @@
   function fromTL(notes, info, voids) {
     var U = info.U, T = info.beats, bpb = info.bpb, CONT = info.CONT, tab = compTable(info);
     var seq = new Array(T), tie = new Array(T).fill(false), pitch = [], gray = [], pieces = [];
-    var sorted = notes.slice().sort(function (a, b) { return a.s - b.s; });
+    var sorted = fixTies(notes);
     voids = voids || [];
     var DRAW = info.compound ? { 1: 1, 2: 1, 3: 1, 4: 1, 6: 1 } : { 1: 1, 2: 1, 3: 1, 4: 1 };
     function noteAt(u) { for (var k = 0; k < sorted.length; k++) { var n = sorted[k]; if (n.s <= u + 1e-9 && n.s + n.len > u + 1e-9) return n; } return null; }
@@ -128,7 +143,7 @@
       /* 三連音（整拍） */
       if (first && first.trip && !voidIn(b0, e0)) {
         seq[i] = '3tuplet';
-        first.trip.forEach(function (p, k) { pieces.push({ s: b0 + k * U / 3, len: U / 3, own: b0 }); pitch.push(p || info.defPitch()); });
+        first.trip.forEach(function (p, k) { pieces.push({ s: b0 + k * U / 3, len: U / 3, own: b0, trip: true }); pitch.push(p || info.defPitch()); });
         if (first.tieIn && i > 0) tie[i - 1] = true;
         if (first.tieOut) tie[i] = true;
         i++; continue;
@@ -157,7 +172,7 @@
         if (i + 2 <= barEnd && !voidIn(b0, b0 + 2 * U)) {
           var sg2 = segsIn(b0, b0 + 2 * U);
           if (sg2 && sg2.length === 2 && sg2[0].n && sg2[1].n && ((sg2[0].len === 6 && sg2[1].len === 2) || (sg2[0].len === 2 && sg2[1].len === 6))) {
-            var id2 = sg2[0].len === 6 ? '6-2' : '2-6';
+            var id2 = (sg2[0].len === 6 ? '6-2' : '2-6').replace('-', sg2[1].n.tieIn ? '~' : '-');
             if (info.ALL[id2] && info.multiOK(id2, i, bpb)) {
               seq[i] = id2; seq[i + 1] = CONT;
               pieces.push({ s: b0, len: sg2[0].len, own: sg2[0].own }); pitch.push(dp(sg2[0].n));
@@ -182,8 +197,12 @@
       if (!partial && !hasRest) {
         var key = segs.map(function (x) { return x.len; }).join(','), id = tab[key];
         if (!id) return null;
-        seq[i] = id;
         var gs = groupsOf(id), pu = b0;
+        if (segs.some(function (x, k) { return k && x.n && x.n.tieIn; })) {   // 自己連的拍內連結線（沒有的話照原本的節奏型）
+          id = gs.map(function (g, k) { return (k ? (segs[k].n && segs[k].n.tieIn ? '~' : '-') : '') + g.join('~'); }).join('');
+          if (!info.ALL[id]) return null;
+        }
+        seq[i] = id;
         segs.forEach(function (sg, k) {
           gs[k].forEach(function (L) {
             pieces.push({ s: pu, len: L, own: sg.own, gap: !!sg.gap });
@@ -193,7 +212,7 @@
           });
         });
       } else {
-        /* 有休止符或不完整拍：每個符號只能是單一時值（不能有拍內連結線） */
+        /* 有休止符或不完整拍：每個符號只能是單一時值 */
         var toks = [], pos = lo;
         if (lead) toks.push('_' + lead);
         for (var z = 0; z < segs.length; z++) {
@@ -204,19 +223,21 @@
             continue;
           } else {
             if (!DRAW[sgz.len]) return null;
-            toks.push(String(sgz.len)); pieces.push({ s: pos, len: sgz.len, own: sgz.own }); pitch.push(dp(sgz.n));
+            toks.push((z && sgz.n.tieIn ? '~' : '') + sgz.len); pieces.push({ s: pos, len: sgz.len, own: sgz.own }); pitch.push(dp(sgz.n));
           }
           pos += sgz.len;
         }
         if (trail) toks.push('_' + trail);
-        var pid = toks.join('-');
+        var pid = toks.join('-').replace(/-~/g, '~');
         if (!info.ALL[pid]) return null;
         seq[i] = pid;
       }
       if (!trail && lastSeg.n && lastSeg.n.s + lastSeg.n.len > e0 + 1e-9) tie[i] = true;
       i++;
     }
-    return { seq: seq, tie: tie, pitch: pitch, gray: mergeRanges(gray), pieces: pieces };
+    sorted.forEach(function (n) { var b = n.s / U; if (n.tieIn && Math.abs(b - Math.round(b)) < 1e-9 && b > 0.5) tie[Math.round(b) - 1] = true; });   // 自己連的跨拍連結線
+    var auto = pieces.filter(function (x) { return !x.gap && !x.ph && !x.trip && x.s > x.own + 1e-9; }).map(function (x) { return x.s; });
+    return { seq: seq, tie: tie, pitch: pitch, gray: mergeRanges(gray), pieces: pieces, auto: auto };
   }
   function mergeRanges(r) {
     r.sort(function (a, b) { return a[0] - b[0]; }); var out = [];
@@ -225,14 +246,14 @@
   }
 
   /* 不重排記譜，直接照目前的 seq 算每顆音（含未填的拍、灰色空白）的位置：pieces[gi]＝{ s, len, own, gap, ph }（休止符不在裡面，見 restList） */
-  function pieceMap(seq, tie, gray, info) {
+  function pieceMap(seq, tie, gray, info, auto) {
     var out = [], lastOwn = null;
     walk(seq, tie, info, function (o) {
       if (o.k === 'ph') { out.push({ s: o.s, len: o.len, own: o.s, ph: true }); lastOwn = null; return; }
       if (o.k === 'trip') { for (var t = 0; t < 3; t++) out.push({ s: o.s + t * o.len / 3, len: o.len / 3, own: o.s, trip: true }); lastOwn = null; return; }
       if (o.k === 'rest') { lastOwn = null; return; }
       var g = null; (gray || []).forEach(function (r) { if (o.s >= r[0] - 1e-9 && o.s + o.len <= r[1] + 1e-9) g = r; });
-      var own = g ? g[0] : ((o.tied && lastOwn != null) ? lastOwn : o.s);
+      var own = g ? g[0] : ((o.tied && lastOwn != null && inAuto(auto, o.s)) ? lastOwn : o.s);
       out.push({ s: o.s, len: o.len, own: own, gap: !!g });
       lastOwn = g ? null : own;
     });
@@ -250,7 +271,7 @@
       var ns = n.s, ne = n.s + n.len;
       if (ne <= c + 1e-9 || ns >= e - 1e-9) { out.push(n); return; }
       if (n.trip) return;
-      if (ns < c - 1e-9) out.push(n.rest ? { s: ns, len: c - ns, rest: true } : { s: ns, len: c - ns, p: n.p });
+      if (ns < c - 1e-9) out.push(n.rest ? { s: ns, len: c - ns, rest: true } : { s: ns, len: c - ns, p: n.p, tieIn: n.tieIn });
     });
     out.push(rest ? { s: c, len: d, rest: true } : { s: c, len: d, p: null });
     return out.sort(function (a, b) { return a.s - b.s; });
@@ -260,7 +281,7 @@
     notes.forEach(function (n) {
       var ns = n.s, ne = n.s + n.len;
       if (ne <= c + 1e-9 || ns >= e - 1e-9) { out.push(n); return; }
-      if (!n.trip && ns < c - 1e-9) out.push(n.rest ? { s: ns, len: c - ns, rest: true } : { s: ns, len: c - ns, p: n.p });
+      if (!n.trip && ns < c - 1e-9) out.push(n.rest ? { s: ns, len: c - ns, rest: true } : { s: ns, len: c - ns, p: n.p, tieIn: n.tieIn });
     });
     out.push({ s: c, len: U, trip: [null, null, null], tieIn: false, tieOut: false });
     return out.sort(function (a, b) { return a.s - b.s; });
@@ -418,7 +439,7 @@
     pad.querySelectorAll('.kb2-k').forEach(function (k) { k.classList.toggle('dis', !enabled || !keyOK(k.dataset.d, c, info, total, voids)); });
     if (acts) pad.querySelectorAll('.kb2-act').forEach(function (b) {
       var t = acts(b.dataset.a); if (!t) return;
-      b.disabled = !!t.disabled || !enabled; b.style.visibility = t.style.display === 'none' ? 'hidden' : '';
+      b.disabled = !!t.disabled || !enabled; if (b.dataset.a === 'tie') b.textContent = t.textContent; b.style.visibility = t.style.display === 'none' ? 'hidden' : '';
     });
   }
 
@@ -480,7 +501,7 @@
     }, 30);
   }
   function mixin(mod, A) {
-    var st = { gray: {}, cur: {}, q: null };
+    var st = { gray: {}, cur: {}, auto: {}, lt: {}, q: null };   // auto＝自動拆開的位置、lt＝剛剛連（或取消）的那條連結線的位置
     var mode = 1; try { mode = localStorage.getItem(A.storeKey) === '2' ? 2 : 1; } catch (e) {}
     mod.kbState = st;
     mod.kbOn = function () { return mode === 2 && A.enabled(); };
@@ -495,15 +516,18 @@
       voids(v).forEach(function (r) { if (r[0] <= c + 1e-9 && r[1] > c + 1e-9 && r[1] < total() - 1e-9) c = r[1]; });
       return c;
     };
-    mod.kbPM = function (v) { var d = A.get(v); return pieceMap(d.seq, d.tie, mod.kbGray(v), A.info()); };
+    mod.kbPM = function (v) { var d = A.get(v); return pieceMap(d.seq, d.tie, mod.kbGray(v), A.info(), st.auto[v]); };
+    function tl(v) { var d = A.get(v); return toTL(d.seq, d.tie, d.pitch, mod.kbGray(v), A.info(), st.auto[v]); }
     /* 換題：清掉灰色與游標 */
-    mod.kbNewQ = function (qRef) { if (st.q === qRef) return; st.q = qRef; st.gray = {}; st.cur = {}; };
+    mod.kbNewQ = function (qRef) { if (st.q === qRef) return; st.q = qRef; st.gray = {}; st.cur = {}; st.auto = {}; st.lt = {}; };
     /* 鍵盤 1 改了某些拍：那些拍裡的灰色空白拿掉（照鍵盤 1 的節奏） */
     mod.kbSeqChanged = function (v, oldSeq, newSeq) {
-      var g = st.gray[v]; if (!g || !g.length || !oldSeq) return;
+      if (!oldSeq) return;
       var u = U(), bad = [];
       for (var i = 0; i < newSeq.length; i++) if (oldSeq[i] !== newSeq[i]) bad.push(i);
       if (!bad.length) return;
+      delete st.lt[v]; if (st.auto[v]) st.auto[v] = st.auto[v].filter(function (x) { return !bad.some(function (i) { return x >= i * u - 1e-9 && x <= (i + 1) * u + 1e-9; }); });
+      var g = st.gray[v]; if (!g || !g.length) return;
       st.gray[v] = g.filter(function (r) { return !bad.some(function (i) { return r[0] < (i + 1) * u - 1e-9 && r[1] > i * u + 1e-9; }); });
     };
     /* 鍵盤 1 在第 a～b-1 拍填了節奏型：這幾拍的灰色空白拿掉（填一樣的節奏型時節奏陣列沒變，要另外清） */
@@ -511,17 +535,17 @@
       var g = st.gray[v]; if (!g || !g.length) return; var u = U();
       st.gray[v] = g.filter(function (r) { return r[1] <= a * u + 1e-9 || r[0] >= b * u - 1e-9; });
     };
-    function apply(v, fn) {
+    function apply(v, fn, lt) {
       var d = A.get(v), info = A.info();
-      var notes = toTL(d.seq, d.tie, d.pitch, mod.kbGray(v), info), oc = st.cur[v];
-      var nn = fn(notes); if (!nn) return;
+      var notes = tl(v), oc = st.cur[v];
+      var nn = fn(notes); if (!nn) return false;
       var r = fromTL(nn, info, voidsOf(d.seq, info));
-      if (!r) { st.cur[v] = oc; if (A.msg) A.msg('這樣記不出來（有休止符或弱起的拍裡不能有拍內連結線）'); A.update(); return; }
+      if (!r) { st.cur[v] = oc; if (A.msg) A.msg('這樣記不出來（有休止符或弱起的拍裡，每顆音只能是單一時值）'); A.update(); return false; }
       if (A.msg) A.msg('');
-      st.gray[v] = r.gray;
+      st.gray[v] = r.gray; st.auto[v] = r.auto; if (lt == null) delete st.lt[v]; else st.lt[v] = lt;
       A.set(v, r.seq, r.tie, r.pitch);
       var c = mod.kbCur(v); A.slot(v, Math.min(info.beats - 1, Math.floor(c / info.U + 1e-9)));
-      A.update();
+      A.update(); return true;
     }
     mod.kbKey = function (d) {
       if (!A.hasPlayed()) return;
@@ -535,36 +559,39 @@
       var v = A.voice();
       apply(v, function (notes) { var r = back(notes, mod.kbCur(v)); if (r.notes === notes) return null; st.cur[v] = r.c; return r.notes; });
     };
-    /* 鍵盤 2 的連結線：把游標前面那顆音和游標後面那顆音合併成一顆（拍子裡、跨拍、跨小節都可以；三連音不行），
-       合併後照最佳記譜自動顯示（例如複拍子 4~1）。游標移到合併後的音尾巴 */
-    function tiePair(notes, c) {
-      var a = null, b = null;
-      notes.forEach(function (n) { if (Math.abs(n.s + n.len - c) < 1e-9) a = n; if (Math.abs(n.s - c) < 1e-9) b = n; });
+    /* 鍵盤 2 的連結線（v.118，作者 2027-01-03）：跟鍵盤 1 一樣，把選中的音（從游標開始的那顆）連到下一顆；已經連起來就取消。
+       拍子裡、跨拍、跨小節、三連音都可以；照寫的樣子記譜，不合併。連好後游標跳到後面那顆的尾巴，
+       這時再按一次＝取消剛剛那條（st.lt），直到輸入、退格或點選別的音 */
+    function tiePair(notes, v) {
+      var c = mod.kbCur(v), lt = st.lt[v], a = null, b = null, at = lt;
+      if (lt == null) { notes.forEach(function (n) { if (Math.abs(n.s - c) < 1e-9) a = n; }); if (!a) return null; at = a.s + a.len; }
+      notes.forEach(function (n) { if (Math.abs(n.s + n.len - at) < 1e-9) a = n; if (Math.abs(n.s - at) < 1e-9) b = n; });
       if (!a || !b || a.rest || b.rest) return null;
-      if ((a.trip && a.tieOut) || (b.trip && b.tieIn)) return null;   // 已經連起來了
       return [a, b];
     }
-    mod.kbCanTie = function () {
-      if (!A.hasPlayed()) return false;
-      var v = A.voice(), d = A.get(v), notes = toTL(d.seq, d.tie, d.pitch, mod.kbGray(v), A.info());
-      return !!tiePair(notes, mod.kbCur(v));
-    };
+    mod.kbCanTie = function () { return !!A.hasPlayed() && !!tiePair(tl(A.voice()), A.voice()); };
+    mod.kbTied = function () { var pr = tiePair(tl(A.voice()), A.voice()); return !!(pr && pr[1].tieIn); };
     mod.kbTie = function () {
       if (!A.hasPlayed()) return;
-      var v = A.voice(), c = mod.kbCur(v);
+      var v = A.voice(), pr0 = tiePair(tl(v), v); if (!pr0) return;
+      var on = !pr0[1].tieIn;
       apply(v, function (notes) {
-        var pr = tiePair(notes, c); if (!pr) return null;
-        if (pr[0].trip || pr[1].trip) {   // 三連音：不合併，只在拍界加連結線
-          if (pr[0].trip) pr[0].tieOut = true; if (pr[1].trip) pr[1].tieIn = true;
-          st.cur[v] = pr[1].s + pr[1].len; return notes.slice();
+        var pr = tiePair(notes, v), a = pr[0], b = pr[1];
+        a.tieOut = b.tieIn = on;
+        if (on) {   // 後面連著的音跟著前面那顆的音高
+          var p = a.trip ? a.trip[2] : a.p;
+          for (var k = notes.indexOf(b); k < notes.length && notes[k].tieIn; k++) {
+            var n = notes[k], q = p ? Object.assign({}, p) : null;
+            if (n.trip) { n.trip[0] = q; break; }
+            n.p = q;
+          }
+          st.cur[v] = b.s + b.len;
         }
-        var m = { s: pr[0].s, len: pr[0].len + pr[1].len, p: pr[0].p };
-        st.cur[v] = m.s + m.len;
-        return notes.filter(function (n) { return n !== pr[0] && n !== pr[1]; }).concat([m]).sort(function (x, y) { return x.s - y.s; });
-      });
+        return notes;
+      }, (on || st.lt[v] != null) ? pr0[1].s : null);
     };
     mod.kbPick = function (u) {
-      var v = A.voice(); st.cur[v] = u; A.slot(v, Math.min(A.info().beats - 1, Math.floor(u / U() + 1e-9))); A.update();
+      var v = A.voice(); st.cur[v] = u; st.lt = {}; A.slot(v, Math.min(A.info().beats - 1, Math.floor(u / U() + 1e-9))); A.update();
     };
     /* 這個聲部有灰色空白的拍（提交時算沒填） */
     mod.kbGrayBeats = function (v) {
@@ -586,8 +613,9 @@
     };
     mod.kbSet = function (m) {
       mode = m; try { localStorage.setItem(A.storeKey, String(m)); } catch (e) {}
+      st.lt = {};
       if (m === 2) {   // 從第一個還沒填的位置開始
-        var v = A.voice(), d = A.get(v), notes = toTL(d.seq, d.tie, d.pitch, mod.kbGray(v), A.info()), g = firstGap(notes, total(), voids(v));
+        var v = A.voice(), d = A.get(v), notes = tl(v), g = firstGap(notes, total(), voids(v));
         st.cur[v] = g != null ? g : Math.min(total(), mod.kbCur(v));
       }
       if (mod.renderKeypad) mod.renderKeypad();
@@ -600,6 +628,8 @@
       var sw = mountToggle(host, mode, function (m) { mod.kbSet(m); }, A.tipKey, A.tipText);
       sw.style.display = A.rhythmTab() ? '' : 'none';
       document.body.classList.toggle('kb2-on', mod.kbOn());
+      var av = A.voice();   // 鍵盤 1 取消過的連結線：不再算自動拆開
+      if (st.auto[av] && st.auto[av].length) { var ties = []; walk(A.get(av).seq, A.get(av).tie, A.info(), function (o) { if (o.k === 'note' && o.tied) ties.push(o.s); }); st.auto[av] = st.auto[av].filter(function (x) { return inAuto(ties, x); }); }
       var ur = document.getElementById('mkUnitRow'); if (ur) ur.style.display = mod.kbOn() ? 'none' : '';   // 出考卷鍵盤 1 的單顆音符、休止符列（浮動鍵盤是複製的，要用行內樣式）
       if (mod.kbOn()) refreshPad(A.padEl(), mod.kbCur(A.voice()), A.info(), total(), A.hasPlayed(), voids(A.voice()), A.acts);
       if (A.maker && A.maker()) makerView();

@@ -21,7 +21,7 @@
 <!-- 函式庫：本機優先，若本機檔案不存在則自動退回 CDN（確保永遠可用） -->
 <script src="soundfont-player.min.js"></script>
 <script>window.Soundfont||document.write('<script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"><\/script>');</script>
-<script src="piano-engine.js?v=118.1"></script>
+<script src="piano-engine.js?v=118.3"></script>
 <script src="settings-memory.js"></script>
 <script src="tonal-engine.js"></script>
 <script src="kb2.js"></script>
@@ -750,20 +750,25 @@ function showPage(pageId) {
   /* v.116 弱起（出考卷，作者 2026-12-28）：弱起小節前面、最後一小節後面沒有音的部分用「空格」表示——
      'void'＝一整拍空的；'_4-2'、'2-_2' 這種＝一拍裡有一部分空的（底線＝空的長度，其餘照一般寫法是音符）。
      空的部分不畫、不出聲、不算音；這樣資料仍然是「一格一拍」，其他程式都不用改。這種 id 用到時才建立（Proxy）。 */
-  const PARTIAL_RE = /^_?\d+(-_?\d+)*$/;
-  const REST_RE = /^(_?r?\d+)(-_?r?\d+)*$/;   // v.116.15 休止符（見 parseRestId）
+  const PARTIAL_RE = /^_?\d+([-~]_?\d+)*$/;
+  const REST_RE = /^(_?r?\d+)([-~]_?r?\d+)*$/;   // v.116.15 休止符（見 parseRestId）
   function parsePartialId(id) {
     const lengths = [], tieNext = []; let lead = 0, trail = 0;
-    id.split('-').forEach(tk => {
+    id.split(/(?=[-~])/).forEach(t0 => {
+      const tk = t0.replace(/^[-~]/, ''); if (t0[0] === '~' && tieNext.length) tieNext[tieNext.length - 1] = true;   // v.118：拍內連結線
       if (tk[0] === '_') { const v = Number(tk.slice(1)); if (lengths.length) trail += v; else lead += v; }
       else { lengths.push(Number(tk)); tieNext.push(false); }
     });
     const tot = lengths.reduce((a, b) => a + b, 0) + lead + trail;
     return { id, lengths, tieNext, isTuplet: false, type: tot === 6 ? 'compound' : 'simple', beats: 1, lead, trail, partial: true };
   }
+  /* v.118：鍵盤 2 作答者自己寫的拍內連結線（例如 '2~1-1'、'6~2'），用到時才解析 */
+  const TIED_RE = /^\d+([-~]\d+)*$/;
+  function isTiedId(k) { return typeof k === 'string' && k.indexOf('~') > 0 && TIED_RE.test(k); }
+  function parseTiedId(id) { const b = parsePatternId(id); return { id, ...b, type: b.lengths.reduce((x, y) => x + y, 0) === 6 ? 'compound' : 'simple', beats: 1 }; }
   const ALL_BLOCKS = new Proxy({}, {
-    get(t, k) { if (k in t) return t[k]; if (isRestId(k)) return (t[k] = parseRestId(k)); if (typeof k === 'string' && k.indexOf('_') >= 0 && PARTIAL_RE.test(k)) return (t[k] = parsePartialId(k)); return undefined; },
-    has(t, k) { return (k in t) || isRestId(k) || (typeof k === 'string' && k.indexOf('_') >= 0 && PARTIAL_RE.test(k)); }
+    get(t, k) { if (k in t) return t[k]; if (isRestId(k)) return (t[k] = parseRestId(k)); if (isTiedId(k)) return (t[k] = parseTiedId(k)); if (typeof k === 'string' && k.indexOf('_') >= 0 && PARTIAL_RE.test(k)) return (t[k] = parsePartialId(k)); return undefined; },
+    has(t, k) { return (k in t) || isRestId(k) || isTiedId(k) || (typeof k === 'string' && k.indexOf('_') >= 0 && PARTIAL_RE.test(k)); }
   });
   const VOID = 'void';
   ALL_BLOCKS[VOID] = { id: VOID, lengths: [], tieNext: [], isTuplet: false, type: 'simple', beats: 1, isVoid: true };
@@ -847,7 +852,7 @@ function showPage(pageId) {
   function isTwoBeat(id) { return !!TWO_BEAT[id]; }
   /* v.116.13（作者 2026-12-28）：出考卷「編輯譜例」「空白題目」可輸入附點二分音符（'12'，3 拍）、全音符（'16'，4 拍）；只在單拍子。
      資料一樣一格一拍：第 i 格放節奏型，後面 1～3 格寫 CONT（spanOf 數有幾格）。App 出題、作答不會出現這兩個。 */
-  const MULTI_BEATS = { '8': 2, '6-2': 2, '2-6': 2, '12': 3, '16': 4, 'r8': 2, 'r12': 3, 'r16': 4 };
+  const MULTI_BEATS = { '8': 2, '6-2': 2, '2-6': 2, '6~2': 2, '2~6': 2, '12': 3, '16': 4, 'r8': 2, 'r12': 3, 'r16': 4 };
   const MK_LONG_IDS = ['12', '16'];
   ALL_BLOCKS['12'] = { id: '12', lengths: [12], tieNext: [false], isTuplet: false, type: 'simple', beats: 1 };
   ALL_BLOCKS['16'] = { id: '16', lengths: [16], tieNext: [false], isTuplet: false, type: 'simple', beats: 1 };
@@ -891,7 +896,8 @@ function showPage(pageId) {
      lengths 只放音符（音數、音高對應不變），休止另外記：pre[k]＝第 k 個音前面的休止、rtail＝最後一個音後面的休止、syms＝依序的符號（畫譜用）。 */
   function parseRestId(id) {
     const lengths = [], tieNext = [], pre = [], syms = []; let lead = 0, trail = 0, gap = 0, any = false;
-    id.split('-').forEach(tk => {
+    id.split(/(?=[-~])/).forEach(t0 => {
+      const tk = t0.replace(/^[-~]/, ''); if (t0[0] === '~' && tieNext.length) tieNext[tieNext.length - 1] = true;   // v.118：拍內連結線
       if (tk[0] === '_') { const v = +tk.slice(1); if (any) trail += v; else lead += v; }
       else if (tk[0] === 'r') { const v = +tk.slice(1); gap += v; syms.push({ rest: true, len: v }); any = true; }
       else { const v = +tk; pre.push(gap); gap = 0; lengths.push(v); tieNext.push(false); syms.push({ rest: false, len: v }); any = true; }
@@ -1243,6 +1249,7 @@ function showPage(pageId) {
         if ((startIndex + idx) === activeNoteIdx) n1.setStyle({ fillStyle: 'var(--accent)', strokeStyle: 'var(--accent)' });
         notes.push(n1); pnotes.push(n1);
       });
+      for (let q = 0; q + 1 < pnotes.length; q++) if (tieNext[q]) ties.push(createEnhancedTie(pnotes[q], pnotes[q + 1], miniature ? 0 : undefined));   // v.118
       return wBeams({ notes, ties, beams: restBeams(notes), tuplet: null, noteCount, pnotes });
     }
 
@@ -2721,7 +2728,7 @@ function showPage(pageId) {
     refreshTieBtn: function() {
       const btn = document.getElementById('tp-tieBtn'); if(!btn) return;
       btn.style.display = '';   // v117.6：不管題目有沒有開連結線，作答都可以用連結線
-      if (this.kbOn && this.kbOn() && this.activeTab === 'rhythm') { const ok = this.kbCanTie(); btn.disabled = !ok; btn.style.opacity = ok ? '1' : '0.35'; btn.textContent = '⌒ 連結線'; return; }   // v.117 鍵盤 2：連接游標前後兩顆音
+      if (this.kbOn && this.kbOn() && this.activeTab === 'rhythm') { const ok = this.kbCanTie(); btn.disabled = !ok; btn.style.opacity = ok ? '1' : '0.35'; btn.textContent = (ok && this.kbTied && this.kbTied()) ? '⌒ 取消連結' : '⌒ 連結線'; return; }   // 鍵盤 2：連接（或取消）選中的音與下一顆音（v.118）
       const p = this.activePart, i = this._tieSlotForActive(p);
       const ok = i >= 0 && canToggleTie(this.userSeq[p], this.userTie[p], i, this.beatsPerBar);
       btn.disabled = !ok;

@@ -353,21 +353,22 @@
        2. 一個聲部同時只有一個音：後一個音開始時，前一個音會收掉。
        3. 音量由這裡決定，不看 gain。
      欄位：rev 殘響量、revT 殘響長度、atk 起音、rel 收音、vol 整體 dB、bright 2.5 kHz 以上 dB。
-       vn／va／vc：V 音量 dB、T 柔化（1.8 kHz 以上削減 dB）、D 抖音音分、R 每秒幾次、O 幾秒後開始（合奏用錄音本來的抖音，沒有 D R O）。
+       vn／va／vc：V 音量 dB、T 柔化（1.8 kHz 以上削減 dB）、D 抖音音分、R 每秒幾次、O 幾秒後開始（合奏用錄音本來的抖音，沒有 D R O）、A 起音加重 dB（v118.3）。
+     bow＝相連的音略過多少秒弓頭（v118.3，獨奏）；沒有寫＝0.12，而且女低、男高從稍後的位置開始。
      flat＝每個音補到一樣大聲（旋律題）；沒有 flat＝只補柔化少掉的響度，維持作者調好的聲部比例。 */
   var STR_LEVEL = 0.7, STR_BRIGHT_HZ = 2500, STR_SOFT_HZ = 1800;
   var STR = {
     strsec: { file: 'strings-sec-mp3.js', data: 'strings_sec', sets: ['s_v1', 's_v2', 's_va', 's_vc'], grp: ['vn', 'vn', 'va', 'vc'],
       rev: 0.19, revT: 1.8, atk: 0.07, ov: 0.12, rel: 0.5, vol: -3.5, bright: -2.5,
       vn: { V: 2, T: 2 }, va: { V: 0.5 }, vc: { V: 6 } },
-    strsolo: { file: 'strings-solo-mp3.js', data: 'strings_solo', sets: ['q_vn', 'q_vn', 'q_va', 'q_vc'], grp: ['vn', 'vn', 'va', 'vc'],
-      rev: 0.19, revT: 1.4, atk: 0.07, ov: 0.13, rel: 0.5, vol: -2.5, bright: -2.5,
-      vn: { V: 0.5, T: 2, D: 4.5, R: 3.4, O: 0.25 }, va: { V: 0, D: 4.5, R: 3.1, O: 0.25 }, vc: { V: 5, D: 4.5, R: 3.3, O: 0.3 } },
-    strings: { file: 'strings-solo-mp3.js', data: 'strings_solo', sets: ['q_vn', 'q_vn', 'q_vn', 'q_vc'], grp: ['vn', 'vn', 'vn', 'vc'], flat: true,
-      skip: { q_vn: [79] },   // G5 的錄音特別尖，旋律題改用相鄰的 E5、A#5
-      trim: { q_vn: { 58: -0.13, 61: -0.06, 64: -0.04, 67: -0.03, 73: -0.08, 76: -0.09, 82: 0.14, 85: 0.1 } },   // 補響度後剩下的小誤差（dB，實測）
-      rev: 0.19, revT: 1.5, atk: 0.08, ov: 0.13, rel: 0.5, vol: 3, bright: -4,
-      vn: { V: 0, T: 4, D: 4.5, R: 3.4, O: 0.25 }, vc: { V: 2.5, D: 4.5, R: 3.3, O: 0.3 } }
+    /* v118.3：獨奏重新處理錄音（長音的音量與音高抖動去掉、各錄音音色統一），四重奏與旋律題同一組音色數值，只有 vol、V 不同 */
+    strsolo: { file: 'strings-solo-mp3.js?v=118.3', data: 'strings_solo', sets: ['q_vn', 'q_vn', 'q_va', 'q_vc'], grp: ['vn', 'vn', 'va', 'vc'], bow: 0.09,
+      rev: 0.19, revT: 0.8, atk: 0.05, ov: 0.16, rel: 0.55, vol: -2.5, bright: -3.5,
+      vn: { V: 0.5, T: 8.5, A: 1, D: 5, R: 3.4, O: 0.25 }, va: { V: 0, T: 3.5, A: 0.5, D: 5, R: 3.1, O: 0.25 }, vc: { V: 4, T: 6.5, A: 0.5, D: 5, R: 3.3, O: 0.3 } },
+    strings: { file: 'strings-solo-mp3.js?v=118.3', data: 'strings_solo', sets: ['q_vn', 'q_vn', 'q_vn', 'q_vc'], grp: ['vn', 'vn', 'vn', 'vc'], flat: true, bow: 0.09,
+      skip: { q_vn: [79] },   // 不用 G5 那個錄音，改用相鄰的 E5、A#5
+      rev: 0.19, revT: 0.8, atk: 0.05, ov: 0.16, rel: 0.55, vol: 3, bright: -3.5,
+      vn: { V: 0, T: 8.5, A: 1, D: 5, R: 3.4, O: 0.25 }, vc: { V: 2.5, T: 6.5, A: 0.5, D: 5, R: 3.3, O: 0.3 } }
   };
   function isStr(t) { return Object.prototype.hasOwnProperty.call(STR, t); }
   function dbGain(x) { return Math.pow(10, x / 20); }
@@ -461,6 +462,7 @@
   };
   StringVoice.prototype.flush = function () {
     var q = this.queue, self = this; this.queue = [];
+    q.forEach(function (n) { n.uni = n.v === 1 && q.some(function (m) { return m.v === 0 && m.midi === n.midi && Math.abs(m.t - n.t) < 0.2; }); });
     [0, 1, 2, 3].forEach(function (v) {
       var L = q.filter(function (n) { return n.v === v; }).sort(function (a, b) { return a.t - b.t; });
       L.forEach(function (n, k) {
@@ -495,7 +497,10 @@
     src.connect(gi); gi.connect(go); go.connect(fg);
     if (soft) { var sf = ctx.createBiquadFilter(); sf.type = 'highshelf'; sf.frequency.value = STR_SOFT_HZ; sf.gain.value = -soft; fg.connect(sf); sf.connect(vg); }
     else fg.connect(vg);
-    vg.connect(bus);
+    if (G.A) {   // v118.3 起音加重：開頭大聲一點，約 0.1 秒內回到正常
+      var ag = ctx.createGain(); vg.connect(ag); ag.connect(bus);
+      ag.gain.setValueAtTime(dbGain(G.A), t); ag.gain.setTargetAtTime(1, t + atk + 0.03, 0.07);
+    } else vg.connect(bus);
     if (G.D) {
       if (!this.vib) this.vib = {};
       var g = T.grp[n.v], self0 = this;
@@ -508,7 +513,9 @@
       lfo.start(t, (this.turn * 0.37) % 1); lfo.stop(end + 0.02);
     }
     /* 相連的音跳過一點弓頭；女低、男高從稍後的位置開始，避免和女高同一個取樣互相抵消 */
-    src.start(t, s.start + (n.from ? 0.12 : 0) + [0, 0.31, 0.17, 0][n.v]); src.stop(end + 0.02);
+    var off = (n.from ? 0.12 : 0) + [0, 0.31, 0.17, 0][n.v];
+    if (T.bow != null) off = (n.from ? T.bow : 0) + (n.uni ? 0.31 : 0);   // v118.3 獨奏：每個聲部都從弓頭開始，女低和女高同時同音才錯開
+    src.start(t, s.start + off); src.stop(end + 0.02);
     src.__fg = fg; src.__t = t; n.node = src;
     var self = this; this.playing.push(src);
     src.onended = function () { var i = self.playing.indexOf(src); if (i >= 0) self.playing.splice(i, 1); };
